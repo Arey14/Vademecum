@@ -61,6 +61,20 @@ Propuesta en capas:
 
 **Modelo (P-2).** Precios de la API (USD por millón de tokens, entrada / salida): Opus 5.5 $4 / $20 · Sonnet 5.5 $2 / $10 · Haiku 5.5 $0,10 / $0,50. Estimación gruesa por pregunta del paciente (~2 llamadas, ~5.000 tokens de entrada cada una y ~600 de salida en total, incluido el razonamiento): ~US$0,05 con Opus, ~US$0,025 con Sonnet, ~US$0,001 con Haiku, menos con caché. Es una estimación: se mide con `usage` apenas haya código.
 
+## 6 bis. Respuestas (28/11/2026, Verónica)
+
+| # | Decisión | Impacto |
+|---|---|---|
+| P-1 | Trato de **vos** | Prompt y ejemplos en voseo |
+| P-2 | **Sonnet** (`claude-sonnet-5-5`), configurable | Se compara contra otros modelos en la evaluación |
+| P-3 | Tope de **US$1 por día** por integrante (por API key) | Al llegarlo, el agente deja de llamar a la API |
+| P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone `dosificacion` |
+| P-5 | Si hay **interacción documentada**, avisa, y siempre recomienda hablar con el médico | Se agrega T3 (`verificar_medicamento_externo`); nunca dice "es seguro" |
+| P-6 | Las tomas se registran **solo en la agenda** (☑), no por chat | Sin T4 |
+| P-7 | Ante **cualquier síntoma de alarma** deriva al **107**; el médico del grupo valida la lista de síntomas | La lista queda pendiente de validación (M0) |
+| P-8 | **Reposición:** si no lo sabe, el agente pregunta para cuántos días de medicación tiene la persona y en base a eso agenda un recordatorio | Lo que informa el paciente sobre su stock es un dato propio que no modifica el esquema; cubre S3 del PLAN. (Interpretación pendiente de confirmar) |
+| P-9 | El nuevo system prompt de Verónica incorpora los ejemplos | Se reemplazan `paciente_system.md` y `paciente_ejemplos.md` |
+
 ## 6. Preguntas abiertas
 
 - **P-1 · Trato:** el borrador usa **usted**. ¿Usted, tú o vos?
