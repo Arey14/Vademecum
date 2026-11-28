@@ -116,6 +116,19 @@ Decisiones de diseño:
 - **`vencida` es derivada**, no un valor de `EstadoToma` (ver §4).
 - Los datetimes se guardan en **UTC** y se muestran en la zona del usuario (`Usuario.zona_horaria`).
 
+## 8 bis. Alta de pacientes y acceso por ID (D-26)
+
+| Paso | Quién | Función |
+|---|---|---|
+| Alta del paciente (crea `Usuario(rol=paciente)` + `Vinculo`) | médico | `pacientes.registrar_paciente` → devuelve el paciente; su `id` es el **ID** que se le da al paciente |
+| Registrar la consulta (diagnóstico, próxima consulta) | médico vinculado | `pacientes.abrir_consulta` |
+| Chequear un producto contra el esquema vigente | médico vinculado | `esquema.chequear_contra_esquema` (duplicidad + interacciones documentadas; "sin información" si falta la monografía) |
+| Indicar la medicación | médico vinculado | `service.indicar_medicacion(..., consulta_id=...)` |
+| El paciente abre el chat con su ID | paciente | `agents.contexto_paciente.abrir_sesion_paciente` → `SesionPaciente` (inmutable) |
+| El agente lee el esquema | agente, en nombre del paciente | `agents.contexto_paciente.esquema_paciente(session, sesion)`: medicación vigente con pauta e indicaciones, próximas tomas, tomas sin registrar en 24 h y próxima consulta |
+
+El agente del paciente no recibe `paciente_id` como parámetro: lo toma de la sesión. El ID no es una credencial (no hay login en el MVP).
+
 ## 9. Pendiente
 
 - [x] ~~Búsqueda por nombre/marca con candidatos y puntaje~~ → [`buscador.py`](../src/tools/buscador.py) (H-05, D-18). El formulario del médico (autocompletado) y el agente llaman a `buscar_medicamento` y trabajan con el `producto_ref` elegido.
