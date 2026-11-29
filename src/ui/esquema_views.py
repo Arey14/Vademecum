@@ -37,7 +37,12 @@ PAUTAS = {
     "Cada N horas": TipoPauta.CADA_N_HORAS,
     "A demanda (si hace falta)": TipoPauta.A_DEMANDA,
 }
-COMIDA = {"Indistinto": ConComida.INDISTINTO, "Con comida": ConComida.CON, "Sin comida (en ayunas)": ConComida.SIN}
+COMIDA = {
+    "No indicado": ConComida.NO_INDICADO,
+    "Indistinto": ConComida.INDISTINTO,
+    "Con comida": ConComida.CON,
+    "Sin comida (en ayunas)": ConComida.SIN,
+}
 ERRORES_NEGOCIO = (ServicioError, PermisoDenegado)
 
 

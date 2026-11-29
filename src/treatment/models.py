@@ -67,7 +67,8 @@ class TipoPauta(str, Enum):
 class ConComida(str, Enum):
     CON = "con"
     SIN = "sin"
-    INDISTINTO = "indistinto"
+    INDISTINTO = "indistinto"    # el médico indicó que da igual
+    NO_INDICADO = "no_indicado"  # el médico no dijo nada: el agente mira el prospecto
 
 
 class EstadoMedicacion(str, Enum):
@@ -178,7 +179,7 @@ class Medicacion(SQLModel, table=True):
     cada_n_horas: Optional[int] = None
     max_por_dia: Optional[int] = None    # solo a demanda
 
-    con_comida: ConComida = ConComida.INDISTINTO
+    con_comida: ConComida = ConComida.NO_INDICADO
     indicaciones_medico: Optional[str] = None
 
     inicio: datetime = _dt()

@@ -27,14 +27,14 @@ Todas leen de la sesión. Solo `crear_recordatorio` escribe, y solo recordatorio
 
 | # | Herramienta | Entrada | Devuelve | Control en código |
 |---|---|---|---|---|
-| T1 | `consultar_prospecto` | `medicacion_id` (ej. `med:1`), `seccion` ∈ `para_que_sirve` · `como_tomarlo` · `efectos_adversos` · `precauciones` · `interacciones` · `contraindicaciones` | Texto de esa sección del principio activo, o `{"estado": "sin_informacion"}` | `medicacion_id` tiene que ser una medicación **vigente de este paciente**; si no, error tipado. Con varios principios activos, devuelve una sección por cada uno. |
+| T1 | `consultar_prospecto` | `medicacion_id` (ej. `med:1`), `seccion` ∈ `para_que_sirve` · `como_tomarlo` · `efectos_adversos` · `precauciones` · `interacciones` · `contraindicaciones` | Texto de esa sección del principio activo, o `{"estado": "sin_informacion"}`. `como_tomarlo` devuelve solo cómo tomarlo, no la dosis (P-10) | `medicacion_id` tiene que ser una medicación **vigente de este paciente**; si no, error tipado. Con varios principios activos, devuelve una sección por cada uno. |
 | T2 | `crear_recordatorio` | `tipo` ∈ `tomas` · `consulta` · `reposicion`; `dias` (tomas, máx. 14); `medicacion_id` + `dias_restantes` (reposición) | Archivo `.ics` con alarmas; la reposición se agenda antes de que se termine la medicación y queda guardada | Tomas y consulta salen del cronograma del médico. La reposición guarda lo que informó el paciente sin tocar el esquema; `esquema_paciente` tiene que informar qué medicaciones ya tienen recordatorio de reposición (R-3) |
 | T3 *(a decidir, P-5)* | `verificar_medicamento_externo` | `texto` (ej. "ibuprofeno") | Resultado del buscador + duplicidades e interacciones contra su esquema | Nunca devuelve "es seguro". Sin severidad todavía (H-07). |
 | T4 *(a decidir, P-6)* | `registrar_toma` | `toma_id` (de `proximas_tomas` / `tomas_sin_registrar_24h`), `estado` ∈ `tomada` · `omitida` | Confirmación | Ya existe en el servicio con sus permisos. No edita el esquema: registra que tomó o no tomó. |
 
 **El esquema no es una herramienta:** va en el primer mensaje. Ahorra una ida y vuelta por conversación, y el esquema no cambia mientras se chatea (si el médico lo cambia, la sesión siguiente lo trae actualizado).
 
-Mapeo de secciones a columnas de `sustancias`: `para_que_sirve` = `accion_therapeutica` + `indicaciones`; `como_tomarlo` = `dosificacion`; `efectos_adversos` = `reacciones_adversas`; las demás tienen el mismo nombre. Solo ~1.150 de 2.647 sustancias tienen ficha (H-09), así que `sin_informacion` va a ser frecuente.
+Mapeo de secciones a columnas de `sustancias`: `para_que_sirve` = `accion_therapeutica` + `indicaciones`; `como_tomarlo` = solo las frases de `dosificacion` y `precauciones` que dicen **cómo** tomarlo (en ayunas, con comida, antes o después de comer); las frases que solo dan dosis no se devuelven (P-10); `efectos_adversos` = `reacciones_adversas`; las demás tienen el mismo nombre. Solo ~1.150 de 2.647 sustancias tienen ficha (H-09), así que `sin_informacion` va a ser frecuente.
 
 ## 4. Controles (en código, no en el prompt)
 
@@ -68,12 +68,14 @@ Propuesta en capas:
 | P-1 | Trato de **vos** | Prompt y ejemplos en voseo |
 | P-2 | **Sonnet** (`claude-sonnet-5-5`), configurable | Se compara contra otros modelos en la evaluación |
 | P-3 | Tope de **US$1 por día** por integrante (por API key) | Al llegarlo, el agente deja de llamar a la API |
-| P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone `dosificacion` |
+| P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone la dosis de `dosificacion` (ver P-10) |
 | P-5 | Si hay **interacción documentada**, avisa, y siempre recomienda hablar con el médico | Se agrega T3 (`verificar_medicamento_externo`); nunca dice "es seguro" |
 | P-6 | Las tomas se registran **solo en la agenda** (☑), no por chat | Sin T4 |
 | P-7 | Ante **cualquier síntoma de alarma** deriva al **107**; el médico del grupo valida la lista de síntomas | La lista queda pendiente de validación (M0) |
 | P-8 | **Reposición:** si no lo sabe, el agente pregunta para cuántos días de medicación tiene la persona y en base a eso agenda un recordatorio | Lo que informa el paciente sobre su stock es un dato propio que no modifica el esquema; cubre S3 del PLAN. (Interpretación pendiente de confirmar) |
 | P-9 | El nuevo system prompt de Verónica incorpora los ejemplos | Se reemplazan `paciente_system.md` y `paciente_ejemplos.md` |
+| P-10 *(29/11)* | **La dosis y el modo de toma son cosas distintas.** La dosis varía según el uso y la persona, y la decide el médico (P-4). El modo de toma (en ayunas, con comida) se puede informar desde el prospecto | `como_tomarlo` devuelve solo las frases de `dosificacion` y `precauciones` sobre el modo de toma (se filtran por palabras clave: ayunas, comida, alimentos, desayuno, estómago vacío…); si no hay ninguna, `sin_informacion`. Si una frase elegida también trae una dosis, el agente no la menciona (regla del prompt). En la base, 115 de 2.648 sustancias lo dicen en `dosificacion` y 22 en `precauciones` |
+| P-11 *(29/11)* | `con_comida` suma el valor **`no_indicado`**, que pasa a ser el predeterminado: así se distingue "el médico no dijo nada" de "el médico indicó que da igual" (`indistinto`) | Si el esquema lo indica (con, sin, indistinto o en las indicaciones), manda el esquema. Si es `no_indicado`, el agente consulta `como_tomarlo`. El formulario del médico muestra "No indicado" como primera opción. Ejemplos E5 a E7 |
 
 **Revisión del system prompt v1 → v2 (R-1 a R-11, aceptadas por Verónica):** sin dosis del prospecto (también en dosis olvidadas); `verificar_medicamento_externo` para lo que no está en el esquema, sin decir nunca "es seguro"; sección `<recordatorios>` con reposición, preguntando proactivamente cuántas dosis le quedan si una medicación no tiene recordatorio (una vez por conversación); 107 o 911; frecuencias solo si el prospecto las da; "no figura en el prospecto" en vez de "probablemente no estén relacionados"; ejemplo de sildenafil reemplazado; español rioplatense con vos. `paciente_ejemplos.md` queda con 4 ejemplos de uso de herramientas.
 

@@ -60,6 +60,14 @@ def test_esquema_del_paciente_de_la_sesion(datos):
     assert e["proxima_consulta"].startswith("2026-12-10")
 
 
+def test_con_comida_sin_indicacion_del_medico_es_no_indicado(datos):
+    # El agente distingue "el médico no dijo nada" (mira el prospecto) de "da igual".
+    s, ana, _ = datos
+    e = esquema_paciente(s, abrir_sesion_paciente(s, ana.id), ahora=AHORA)
+    comida = {m["producto"]: m["con_comida"] for m in e["medicacion_vigente"]}
+    assert comida == {"SINTROM": "no_indicado", "ENALAPRIL 10": "sin"}
+
+
 def test_la_sesion_no_mezcla_pacientes(datos):
     s, ana, beto = datos
     e_beto = esquema_paciente(s, abrir_sesion_paciente(s, beto.id), ahora=AHORA)
