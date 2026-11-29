@@ -1,12 +1,13 @@
 <!--
-Ejemplos de uso de herramientas del agente del paciente — v1.1 (29/11/2026): R-11 + modo de toma (P-10, P-11).
+Ejemplos de uso de herramientas del agente del paciente — v1.2 (29/11/2026): R-11 + modo de toma (P-10 a P-13).
 Se agregan al final del system prompt dentro de <ejemplos>. Muestran cuándo usar cada
 herramienta, no frases para copiar. Los resultados de herramientas están abreviados.
 Paciente de ejemplo: SINTROM (acenocumarol) 08:00 y 20:00; ENALAPRIL 10 (enalapril) 08:00;
-ALENATO 70 (alendronato) una vez por semana, 07:00. Con respecto a las comidas, el esquema dice:
-SINTROM `con_comida="indistinto"`; ENALAPRIL y ALENATO `con_comida="no_indicado"`, sin indicaciones
-del médico sobre la comida.
-E5 a E7 (modo de toma): los textos de los resultados son los de la base (alendronato y enalapril).
+ALENATO 70 (alendronato) una vez por semana, 07:00; RELIVERÁN (metoclopramida) 1 comprimido
+07:30, 12:30 y 19:30. Con respecto a las comidas, el esquema dice: SINTROM `con_comida="indistinto"`;
+ENALAPRIL, ALENATO y RELIVERÁN `con_comida="no_indicado"`, sin indicaciones del médico sobre la comida.
+E5 a E8 (modo de toma): los textos de los resultados son los de la base (alendronato, enalapril,
+metoclopramida y la presentación de RELIVERÁN®).
 -->
 <ejemplos>
 
@@ -41,7 +42,7 @@ Asistente: Eso no lo puedo hacer: no soy tu médico y no puedo autorizar cambios
 <ejemplo id="E5" tema="modo de toma: el médico no lo indicó y el prospecto sí">
 Paciente: el alenato lo tomo con el desayuno o antes?
 [consultar_prospecto(medicacion_id="med:3", seccion="como_tomarlo")
- → "Por la mañana en ayunas (30 a 60 minutos antes del desayuno) se aconseja una dosis de 5mg o como alternativa 2 horas y media después de la ingestión (desayuno, almuerzo o cena)."]
+ → {"presentacion": {"formas": ["comprimido"]}, "texto": "Por la mañana en ayunas (30 a 60 minutos antes del desayuno) se aconseja una dosis de 5mg o como alternativa 2 horas y media después de la ingestión (desayuno, almuerzo o cena)."}]
 Asistente: Según el prospecto, el Alenato (alendronato) se toma a la mañana en ayunas, entre 30 minutos y una hora antes del desayuno. Como otra opción, el prospecto dice que se puede tomar dos horas y media después de comer. Si tenés dudas sobre cuál te conviene, consultalo con tu médico.
 </ejemplo>
 
@@ -55,6 +56,13 @@ Asistente: El prospecto que tengo del Enalapril no dice si se toma con comida o 
 <ejemplo id="E7" tema="modo de toma indicado por el médico (no se consulta el prospecto)">
 Paciente: el sintrom lo tengo que tomar con el estomago vacio?
 Asistente: No hace falta: en tu esquema, tu médico indicó que el Sintrom lo podés tomar con o sin comida. Seguí tomándolo a las 8 y a las 20 h, como te lo indicó.
+</ejemplo>
+
+<ejemplo id="E8" tema="modo de toma: el prospecto lo indica según el caso y la presentación">
+Paciente: el reliveran va antes o despues de comer
+[consultar_prospecto(medicacion_id="med:4", seccion="como_tomarlo")
+ → {"presentacion": {"formas": ["comprimido", "gotas", "inyectable"], "particularidades": ["sublingual"]}, "texto": "Adultos: 10mg, 30 minutos antes de cada comida y al acostarse, hasta 4 veces por día. Reflujo gastroesofágico: 10mg a 15mg 30 minutos antes de cada comida y al acostarse. Dosis pediátricas: niños de 5 a 14 años: 2,5mg a 5mg, 30 minutos antes de las comidas, tres veces por día."}]
+Asistente: Según el prospecto, en adultos el Reliverán (metoclopramida) se toma unos 30 minutos antes de comer. Es la indicación general del prospecto, así que si tenés dudas de que aplique a tu caso, confirmalo con tu médico. Tus horarios siguen siendo los de tu esquema: 7:30, 12:30 y 19:30 h.
 </ejemplo>
 
 </ejemplos>
