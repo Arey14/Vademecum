@@ -6,6 +6,7 @@ from src.ui.views import (
     render_interaction_map_view,
     load_all_entities
 )
+from src.ui.esquema_views import render_medico_view, render_paciente_view
 
 # Page configuration
 st.set_page_config(
@@ -59,6 +60,8 @@ def main():
         mode = st.radio(
             "🧭 Selecciona la Vista:",
             options=[
+                "🩺 Médico: esquema del paciente",
+                "🙋 Paciente: mi tratamiento",
                 "💊 Evaluador de Combinaciones",
                 "🔍 Explorador de Entidades",
                 "🌐 Red Global de Interacciones"
@@ -117,7 +120,11 @@ def main():
     st.markdown('<div class="sub-header">Fuente determinística de verdad sobre medicamentos, principios activos, contraindicaciones e interacciones clínicas.</div>', unsafe_allow_html=True)
     
     # Render view
-    if mode == "💊 Evaluador de Combinaciones":
+    if mode == "🩺 Médico: esquema del paciente":
+        render_medico_view()
+    elif mode == "🙋 Paciente: mi tratamiento":
+        render_paciente_view()
+    elif mode == "💊 Evaluador de Combinaciones":
         render_combination_view()
     elif mode == "🔍 Explorador de Entidades":
         render_entity_explorer_view()

@@ -136,6 +136,9 @@ streamlit run app.py
 *(O con tu entorno virtual: `/home/augusto/envs/tesis/bin/streamlit run app.py`)*
 
 **Modos disponibles en la aplicación:**
+- 🩺 **Médico: esquema del paciente:** registrar médico, dar de alta pacientes (cada uno recibe un **ID**), registrar consultas e indicar medicación con autocompletado del vademécum. Antes de indicar muestra duplicidades de principio activo e interacciones documentadas contra el esquema vigente (pide confirmación si hay alguna). Permite suspender lo indicado. Los datos se guardan en `data/treatment.db`.
+- 🙋 **Paciente: mi tratamiento:** el paciente entra con su ID y ve su esquema en **solo lectura**; es el mismo contexto que recibe el agente del paciente. Para verlo por consola: `python -m src.agents.contexto_paciente <ID>`.
+
 1. 💊 **Evaluador de Combinaciones:** Ingresa 2 o más medicamentos y visualiza el subgrafo con alertas automáticas (duplicidades en rojo, interacciones en naranja, laboratorios y principios activos).
 2. 🔍 **Explorador de Entidades (Ego-Graph):** Búsqueda de cualquier Medicamento, Sustancia o Laboratorio a 1 y 2 saltos con su ficha técnica completa al costado.
 3. 🌐 **Red Global de Interacciones:** Visualización del mapa denso de sustancias con filtros por conectividad mínima y tabla interactiva de interacciones.

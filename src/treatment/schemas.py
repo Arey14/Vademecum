@@ -24,7 +24,7 @@ class MedicacionInput(BaseModel):
     cada_n_horas: int | None = Field(default=None, ge=1, le=72)
     max_por_dia: int | None = Field(default=None, ge=1, le=24)
 
-    con_comida: ConComida = ConComida.INDISTINTO
+    con_comida: ConComida = ConComida.NO_INDICADO
     indicaciones_medico: str | None = None
 
     inicio: datetime
