@@ -243,14 +243,16 @@ MÉDICO (formulario)                              PACIENTE (chat + agenda)
 | D-24 | 12/11 | La verdad de problemas debe ser **completa**: se registra todo par de principios activos del esquema con interacción documentada, no solo los sembrados a propósito. Los pares sembrados salen solo de principios activos de patologías ambulatorias curadas | Una verdad incompleta haría pasar por falso positivo lo que el detector acertó; los pares absurdos (antipsicótico + oncológico) restan realismo |
 | D-25 | 12/11 | El texto del paciente se redacta con una interfaz `Redactor`: v0 con **plantillas** (gratis y determinístico); el redactor con LLM se agrega cuando se defina el proveedor y se compara con las plantillas en la evaluación del generador (realismo, L4) | El proveedor de LLM sigue sin definirse; el resto del generador no depende de él |
 | D-26 | 28/11 | El médico carga el esquema con el **formulario** (por ahora sin chat). El paciente lo da de alta el médico y se identifica con su **ID** (`Usuario.id`). El agente del paciente recibe una `SesionPaciente` atada a ese ID al abrir el chat: sus tools leen el esquema de la sesión y **no reciben `paciente_id`**, y todo es de solo lectura (el paciente no edita su esquema). El ID es un identificador, no una credencial: la autenticación queda fuera del MVP | El LLM no puede pedir datos de otra persona aunque se lo pidan en el chat (D-19); alcanza para la demo con pacientes sintéticos |
+| D-27 | 01/12 | **Inferencia local con modelos open source.** Proveedor principal: **llama.cpp** (`llama-server`, API compatible con OpenAI) en la PC del grupo con RTX 3090 (24 GB), Ryzen 9 7950X y 128 GB de RAM. Respaldo: **Groq** (plan gratis) con el mismo modelo, solo si el principal no responde. El modelo se elige corriendo los casos de `CASOS_AGENTE_PACIENTE.md` con los candidatos (gpt-oss-20b, gpt-oss-120b con parte del modelo en RAM, Qwen ~27B), priorizando los que también están en Groq. El proveedor se elige por configuración (`LLM_MODO`: `simulado` por defecto, `local`, `groq`; ver [LLM.md](LLM.md)). Reemplaza a P-2 de [AGENTE_PACIENTE.md](AGENTE_PACIENTE.md) (Claude Sonnet): un modelo comercial queda, como mucho, de baseline opcional de H1. Fine-tuning (Unsloth) sigue fuera del alcance (D-05) | Costo marginal cero y datos que no salen de la máquina (argumento de privacidad de la clase 11); llama.cpp es el motor recomendado para un solo usuario; la demo no depende de créditos; el mismo modelo en Groq cubre una falla de la PC y permite comparar local vs. API |
 
 ## 12. Pendientes y preguntas abiertas
 
 - [ ] Confirmar con la cátedra la fecha de entrega del repo (19/11 o 3/12).
-- [ ] Elegir el proveedor de LLM y el presupuesto (¿alguien tiene API keys o créditos?).
+- [x] ~~Elegir el proveedor de LLM y el presupuesto~~ → llama.cpp local + Groq gratis de respaldo (D-27); costo marginal cero.
+- [ ] Elegir el modelo: correr los casos del agente con los candidatos de D-27 en la PC con la 3090.
 - [ ] Asignar responsables a los workstreams.
 - [ ] Acceso de colaborador al repo para todos (Augusto).
 - [ ] Coordinar con el médico la sesión M0 + M1.
 - [x] ~~Modelo de datos del tratamiento~~ → implementado, ver [MODELO_DATOS.md](MODELO_DATOS.md).
 - [ ] Definir los límites de tokens y costo por interacción (pedido de los docentes).
-- [ ] ¿Modelo local? Depende de quién tenga GPU (ver requisitos en el historial de la discusión).
+- [x] ~~¿Modelo local?~~ → sí, en la PC con la RTX 3090 (D-27).

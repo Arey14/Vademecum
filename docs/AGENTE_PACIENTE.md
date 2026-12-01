@@ -66,7 +66,7 @@ Propuesta en capas:
 | # | Decisión | Impacto |
 |---|---|---|
 | P-1 | Trato de **vos** | Prompt y ejemplos en voseo |
-| P-2 | **Sonnet** (`claude-sonnet-5-5`), configurable | Se compara contra otros modelos en la evaluación |
+| P-2 | ~~**Sonnet** (`claude-sonnet-5-5`), configurable~~ → **reemplazada por D-27 (01/12)**: modelo open source en llama.cpp local, con Groq de respaldo | Se compara contra otros modelos en la evaluación. La definición de `HERRAMIENTA` se adapta al formato OpenAI con `src.llm.herramientas.a_formato_openai`; el `cache_control` de Anthropic no aplica (llama.cpp reutiliza solo el prefijo repetido) |
 | P-3 | Tope de **US$1 por día** por integrante (por API key) | Al llegarlo, el agente deja de llamar a la API |
 | P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone la dosis de `dosificacion` (ver P-10) |
 | P-5 | Si hay **interacción documentada**, avisa, y siempre recomienda hablar con el médico | Se agrega T3 (`verificar_medicamento_externo`); nunca dice "es seguro" |

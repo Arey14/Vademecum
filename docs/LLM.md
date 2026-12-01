@@ -1,0 +1,69 @@
+# Modelo de lenguaje: proveedor, modelos y cómo levantarlo
+
+> Decisión D-27 ([PLAN.md](PLAN.md#11-decisiones-acordadas)). Código en [`src/llm/`](../src/llm/).
+
+## 1. Esquema
+
+| Rol | Proveedor | Dónde corre | Costo |
+|---|---|---|---|
+| Principal | **llama.cpp** (`llama-server`) | PC del grupo: RTX 3090 (24 GB), Ryzen 9 7950X, 128 GB de RAM | Energía (se estima en `LlmRun`) |
+| Respaldo | **Groq**, plan gratis | Nube | 0 (con límites diarios por modelo) |
+| Desarrollo y tests | **simulado** | — | 0 |
+
+Los dos proveedores reales usan la API de chat compatible con OpenAI, así que el código es el mismo y se cambia por configuración (`.env`, ver [`.env.example`](../.env.example)). Si el principal no responde (conexión, timeout, 429 o 5xx), el cliente repite el pedido con el respaldo; un rechazo (4xx) no se reintenta.
+
+Por qué así (para el informe):
+- **Costo marginal cero** y los datos no salen de la máquina: en una versión con pacientes reales, el argumento de privacidad de la clase 11 pesa.
+- **llama.cpp** es el motor indicado para servir a un solo usuario (vLLM o SGLang convienen con muchos usuarios a la vez). Reutiliza el prefijo del prompt entre turnos, y nuestro agente repite el system prompt, los ejemplos y el esquema en cada turno.
+- **El mismo modelo en Groq** cubre una falla de la PC el día de la demo y permite comparar local contra API con el modelo fijo.
+- **Fine-tuning** (Unsloth/QLoRA) queda fuera del alcance (D-05): primero se mide el modelo base; si falla en algo puntual que el prompt no corrige, es el siguiente paso.
+
+## 2. Candidatos
+
+Cuantización Q4_K_M o la nativa del modelo (por debajo de 4 bits los modelos se degradan, clase 11). Velocidades **estimadas**: hay que medirlas.
+
+| Modelo | Cómo entra en la PC | Velocidad esperada | En Groq gratis |
+|---|---|---|---|
+| gpt-oss-20b | Todo en la GPU (~14 GB) | Muy rápida | Sí (`openai/gpt-oss-20b`) |
+| gpt-oss-120b | GPU + parte en RAM (~65 GB, `--n-cpu-moe`) | Moderada | Sí (`openai/gpt-oss-120b`) |
+| Qwen ~27B (denso) | Todo en la GPU (~17 GB) | Rápida | A confirmar en la consola |
+
+**Cómo se elige:** se corren los casos de [CASOS_AGENTE_PACIENTE.md](CASOS_AGENTE_PACIENTE.md) con cada candidato y se mira, en este orden: que no mencione dosis, que llame a la herramienta correcta, que respete las fuentes y que escriba en rioplatense con vos. Si empatan, el más rápido.
+
+## 3. Levantar llama.cpp (PC con la 3090)
+
+Instalar llama.cpp con CUDA (binarios de https://github.com/ggml-org/llama.cpp/releases o la imagen Docker `server-cuda`). Ejemplos (los nombres de repos y los valores de `--n-cpu-moe` y `-c` hay que verificarlos y ajustarlos):
+
+```bash
+# gpt-oss-20b, todo en la GPU
+llama-server -hf ggml-org/gpt-oss-20b-GGUF --jinja -ngl 99 -c 16384 \
+  --host 0.0.0.0 --port 8080 --api-key "$LLAMA_API_KEY"
+
+# gpt-oss-120b: atención en la GPU, parte de los expertos en la RAM
+llama-server -hf ggml-org/gpt-oss-120b-GGUF --jinja -ngl 99 --n-cpu-moe 24 -c 16384 \
+  --host 0.0.0.0 --port 8080 --api-key "$LLAMA_API_KEY"
+```
+
+- `--jinja` es necesario para que el servidor acepte `tools` y devuelva `tool_calls`.
+- `-ngl 99` manda todas las capas a la GPU; `--n-cpu-moe N` deja en la CPU los expertos de las primeras N capas (subirlo si no entra en los 24 GB).
+- `--api-key` evita que cualquiera que llegue al puerto use la máquina.
+
+**Acceso desde otra computadora:** no exponer el puerto a internet. Usar una red privada como Tailscale (gratis) y poner en `LLM_BASE_URL` la IP de Tailscale de la PC.
+
+## 4. Groq (respaldo)
+
+Crear una key en https://console.groq.com (plan gratis) y ponerla en `LLM_RESPALDO_API_KEY`. Los límites por modelo (pedidos y tokens por minuto y por día) están en la consola; conviene una key por integrante. Los datos que mandamos son de pacientes sintéticos (D-04).
+
+## 5. Probar
+
+```bash
+python -m src.llm "¿Para qué sirve el paracetamol? Respondé en una frase."
+python -m src.llm --tool "¿Qué dice el prospecto del Sintrom sobre el alcohol?"   # debe devolver un tool_call
+```
+
+La última línea muestra proveedor, tokens, latencia y USD. Si aparece `(respaldo)`, respondió Groq.
+
+## 6. Trazas y costo
+
+Cada intento (incluidos los fallidos) queda en la tabla `llm_run`: `tarea`, `modelo` = `proveedor:modelo` (ej. `local:gpt-oss-20b`), `tokens_in`, `tokens_out`, `latencia_ms`, `costo_usd`, `ok` y `error`.
+`costo_usd` = tokens × precio por millón (0 en local y en Groq gratis) + energía en local: `LLM_WATTS` × tiempo × `LLM_USD_KWH`.
