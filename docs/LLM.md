@@ -1,6 +1,6 @@
 # Modelo de lenguaje: proveedor, modelos y cómo levantarlo
 
-> Decisión D-27 ([PLAN.md](PLAN.md#11-decisiones-acordadas)). Código en [`src/llm/`](../src/llm/).
+> Decisión D-27 ([PLAN.md](PLAN.md#11-decisiones-acordadas)). Código en [`src/llm/`](../src/llm/). Paso a paso para la PC con la 3090: [INSTRUCTIVO_GPU.md](INSTRUCTIVO_GPU.md).
 
 ## 1. Esquema
 
