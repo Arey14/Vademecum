@@ -29,6 +29,9 @@ data/treatment.db
 data/synthetic/
 .pytest_cache/
 
+# Variables locales (API keys)
+.env
+
 # Material de cátedra (solo para uso local; NO se sube al repo)
 *.docx
 *.pptx
