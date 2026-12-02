@@ -1,12 +1,20 @@
-# 💊 Vademecum: Grafo de Conocimiento Farmacológico & Dataset LLM
+# 💊 MedicamentIA — vademécum argentino y seguimiento médico–paciente
 
-Pipeline integral de extracción (Scraping), normalización (ETL), construcción de **Grafo de Conocimiento Farmacológico** (NetworkX + SQLite) enriquecido con taxonomía de clases terapéuticas y generación de **Datasets de Fine-Tuning** (ShareGPT/JSONL) para modelos de lenguaje especializados en farmacología clínica.
+Trabajo práctico **IA Agéntica (2026)**. El sistema une un **snapshot del [PR Vademécum](https://ar.prvademecum.com)** (`Final/vademecum_graph.db`) con el **tratamiento de cada paciente** (`data/treatment.db`).
+
+- **Médico:** formulario en Streamlit para dar de alta pacientes, registrar consultas e **indicar medicación** (autocompletado del vademécum; alertas de duplicidad e interacción antes de confirmar).
+- **Paciente:** misma aplicación, vista de **solo lectura** del esquema (identificación por ID del paciente).
+- **Agente del paciente** (`src/agents/`): LLM con **herramientas** que leen el vademécum y el esquema de la sesión.
+
+Servicio web y visualizador: **`streamlit run app.py`**. Alcance funcional, MoSCoW y decisiones: [**docs/PLAN.md**](docs/PLAN.md). Ficha del corpus: [**docs/DATOS.md**](docs/DATOS.md).
 
 ---
 
-## 🏛️ Arquitectura del Sistema
+## 🏛️ Arquitectura del sistema
 
-El proyecto implementa un enfoque híbrido **Determinístico + Probabilístico (LLM)** para evitar alucinaciones en el análisis de interacciones farmacológicas:
+### Pipeline de datos (origen del vademécum)
+
+Extracción desde [ar.prvademecum.com](https://ar.prvademecum.com), limpieza y carga al grafo. Detalle de fuentes, fechas y volúmenes en [**docs/DATOS.md**](docs/DATOS.md).
 
 ```
                   ┌──────────────────────────────────────────────┐
@@ -16,29 +24,35 @@ El proyecto implementa un enfoque híbrido **Determinístico + Probabilístico (
                                          │
                                          ▼
                   ┌──────────────────────────────────────────────┐
-                  │             Datasets Limpios (Final/)        │
+                  │             Datasets en Final/               │
                   │  • Productos  • Sustancias  • Laboratorios   │
                   └──────────────────────┬───────────────────────┘
                                          │
-                   ┌─────────────────────┴─────────────────────┐
-                   ▼                                           ▼
-┌─────────────────────────────────────┐     ┌─────────────────────────────────────┐
-│    Grafo de Conocimiento (NetworkX) │     │      Dataset de Instrucción         │
-│     & SQLite Indexado (Final/)      │     │            para LLMs                │
-│  • Nodos: 11.555                    │     │   (vademecum_finetune_train.jsonl)  │
-│  • Relaciones: 43.178               │     │  • 1.500 pares conversacionales     │
-│  • Interacciones directas: 19.087   │     │  • Formato ShareGPT / ChatML        │
-└──────────────────┬──────────────────┘     └──────────────────┬──────────────────┘
-                   │                                           │
-                   ▼                                           ▼
-┌─────────────────────────────────────┐     ┌─────────────────────────────────────┐
-│ Verificador Determinístico          │     │  Modelo Fine-Tuned                  │
-│ (check_interactions.py / Web App)   │ ◄─► │  (Llama-3 / Qwen-2.5 / LoRA)        │
-│  • Duplicidades de principio activo │     │   Respuestas fundamentadas          │
-│  • Interacciones cruzadas directas  │     │   sin alucinaciones                 │
-│  • Contraindicaciones y alertas     │     │                                     │
-└─────────────────────────────────────┘     └─────────────────────────────────────┘
+                                         ▼
+                  ┌──────────────────────────────────────────────┐
+                  │  Grafo (NetworkX) + SQLite                 │
+                  │       vademecum_graph.db                   │
+                  │  (volúmenes → sección resumen más abajo)   │
+                  └──────────────────────────────────────────────┘
 ```
+
+### Aplicación (MVP)
+
+Consultas e interacciones sobre el vademécum son **determinísticas** (`src/tools/`, grafo). El agente y los resúmenes con LLM consumen el mismo corpus y el esquema vía **tools** documentadas en `src/agents/` y `docs/AGENTE_PACIENTE.md`.
+
+```
+                    Final/vademecum_graph.db
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        ▼                     ▼                     ▼
+ check_interactions      Streamlit (app.py)    Agente paciente
+ CLI + vistas de grafo   formulario médico     tools + LLM
+        │                 vista paciente            │
+        │                     ├── data/treatment.db
+        └── buscador ───────┘   (esquemas, tomas)
+```
+
+Regeneración del snapshot: `src/scraping/`, `src/etl/`, `src/graph/`. El JSONL en `Final/vademecum_finetune_train.jsonl` es artefacto histórico; alcance del modelo en [**docs/PLAN.md**](docs/PLAN.md) (D-05).
 
 ---
 
@@ -48,7 +62,7 @@ El proyecto implementa un enfoque híbrido **Determinístico + Probabilístico (
 Vademecum/
 ├── Final/                               # 🔒 Datasets Finales y Artefactos de Producción
 │   ├── todo.txt                         # Hoja de ruta y pasos futuros
-│   ├── vademecum_finetune_train.jsonl   # Dataset de Fine-Tuning (1.500 diálogos QA)
+│   ├── vademecum_finetune_train.jsonl   # Artefacto histórico (no usado en MVP; ver PLAN D-05)
 │   ├── vademecum_graph.db               # Base SQLite indexada del Grafo (19.087 interacciones)
 │   ├── vademecum_graph.json             # Grafo de red exportado en JSON
 │   ├── vademecum_laboratorios.csv       # Catálogo maestro de laboratorios
@@ -85,8 +99,12 @@ Vademecum/
 │   │   ├── build_vademecum_graph.py     # Generador de vademecum_graph.json y .db
 │   │   └── pharmacological_classes.py   # Taxonomía de 25+ familias farmacológicas y alias
 │   │
-│   ├── dataset/                         # 4. Generación de Dataset para LLMs
-│   │   └── generate_finetune_dataset.py # Creador de pares de diálogo para entrenamiento
+│   ├── dataset/                         # Generador del JSONL histórico (ver PLAN D-05)
+│   │   └── generate_finetune_dataset.py
+│   │
+│   ├── treatment/                       # Esquemas, tomas, adherencia (médico / paciente)
+│   ├── agents/                          # Agente del paciente (prospecto, prompts)
+│   ├── synthetic/                       # Pacientes sintéticos para evaluación
 │   │
 │   ├── tools/                           # 5. Herramientas CLI y Evaluación
 │   │   └── check_interactions.py        # Motor de consulta y evaluación clínica
@@ -124,6 +142,34 @@ playwright install chromium
 
 ---
 
+## Verificación y datos de prueba
+
+### Pruebas automatizadas
+
+Con el entorno instalado:
+
+```bash
+python -m pytest -q
+```
+
+Suite en `tests/` (tratamiento, herramientas, agente, generador sintético, etc.). Configuración en `pytest.ini`.
+
+### Cohorte de pacientes sintéticos
+
+Escribe en `data/synthetic/` (excluido de git) dos bases: `treatment_sint.db` (lo que ve la app) y `gt_sint.db` (verdad para evaluación). Misma semilla ⇒ misma cohorte; partición dev/test fija.
+
+```bash
+python -m src.synthetic.generador --n 50 --seed 7 --out data/synthetic
+```
+
+Parámetros: `--n` pacientes, `--seed`, `--out`, `--dias` (duración simulada, default 30). Diseño: [**docs/MODELO_DATOS.md**](docs/MODELO_DATOS.md) §10.
+
+### Evaluación del sistema (H1–H4)
+
+Hipótesis, métricas, baselines y reglas de partición: [**docs/PLAN.md**](docs/PLAN.md) §5. Casos semilla del agente del paciente: [**docs/CASOS_AGENTE_PACIENTE.md**](docs/CASOS_AGENTE_PACIENTE.md). Los scripts de benchmark y la corrida final sobre test se documentan aquí conforme entren en `main` (ver avances en [**CHANGELOG.md**](CHANGELOG.md)).
+
+---
+
 ## 💡 Guía de Uso
 
 ### 1. Visualizador Interactivo del Grafo (Web App)
@@ -133,7 +179,6 @@ Inicia la aplicación interactiva de visualización con física de fuerzas, zoom
 ```bash
 streamlit run app.py
 ```
-*(O con tu entorno virtual: `/home/augusto/envs/tesis/bin/streamlit run app.py`)*
 
 **Modos disponibles en la aplicación:**
 - 🩺 **Médico: esquema del paciente:** registrar médico, dar de alta pacientes (cada uno recibe un **ID**), registrar consultas e indicar medicación con autocompletado del vademécum. Antes de indicar muestra duplicidades de principio activo e interacciones documentadas contra el esquema vigente (pide confirmación si hay alguna). Permite suspender lo indicado. Los datos se guardan en `data/treatment.db`.
@@ -184,36 +229,49 @@ Se puede escribir una marca, un principio activo (`Ibuprofeno`) o un código (`p
 
 ---
 
-### 3. Regenerar el Grafo de Conocimiento y Dataset
+### 3. Regenerar el grafo (tras actualizar datos)
 
-Si se actualizan las monografías o la taxonomía de clases:
+Si se vuelven a correr scrapers/ETL o se cambia la taxonomía de clases:
 
 ```bash
-# 1. Reconstruir Grafo SQLite y JSON con las 19.087 interacciones
 python3 src/graph/build_vademecum_graph.py
+```
 
-# 2. Regenerar Dataset de Fine-Tuning para LLMs
+Vuelve a generar `Final/vademecum_graph.db` y `vademecum_graph.json`. Conviene actualizar volúmenes en [**docs/DATOS.md**](docs/DATOS.md).
+
+<details>
+<summary>Regenerar JSONL histórico (`generate_finetune_dataset.py`)</summary>
+
+```bash
 python3 src/dataset/generate_finetune_dataset.py
 ```
 
+No forma parte del flujo de instalación ni de la demo del MVP.
+</details>
+
 ---
 
-## 📊 Entidades del Grafo (`vademecum_graph.db`)
+## 📊 Volumen del snapshot (resumen)
 
-| Tabla / Entidad | Descripción | Registros |
-| :--- | :--- | :---: |
-| `productos` | Medicamentos comerciales con `producto_ref` único (`pv-<id>`), laboratorio, composición, indicaciones y presentación. | 8.349 |
-| `sustancias` | Principios activos, acción terapéutica, interacciones, contraindicaciones y precauciones. | 2.647 |
-| `laboratorios` | Información de contacto y catálogo de laboratorios farmacéuticos. | 296 |
-| `producto_sustancia` | Relación M:N entre medicamentos (por `producto_ref`) y sus principios activos. | 12.112 |
-| `producto_patologia` | Relación M:N entre medicamentos (por `producto_ref`) y patologías/indicaciones clínicas. | 11.973 |
-| `sustancia_interaccion` | Relaciones explícitas y propagadas de interacción fármaco-fármaco con detalle clínico. | **19.087** |
+Copia fija del vademécum en **`Final/vademecum_graph.db`** (medición **01/12/2026**). Tablas de unión, desglose de interacciones, cobertura de monografías, licencia y limitaciones: [**docs/DATOS.md**](docs/DATOS.md) (§3–§9).
+
+| Métrica | Registros |
+| :--- | ---: |
+| Productos comerciales | 8.349 |
+| Sustancias (principios activos) | 2.647 |
+| Interacciones (`sustancia_interaccion`) | 19.087 |
+| Nodos / aristas del grafo exportado | 11.555 / 43.178 |
+
+Si se regenera el grafo, conviene actualizar primero la ficha `DATOS.md` y, si cambian, estas cifras de vitrina.
 
 ---
 
 ## 📜 Documentación
 
-- [**docs/DATOS.md**](docs/DATOS.md) — ficha de datos: fuente, fechas, volúmenes, cobertura y licencia/términos (H-03).
-- [**BITACORA.md**](BITACORA.md) — registro cronológico de hitos de scraping, ETL, grafo y UI.
-- [**docs/PLAN.md**](docs/PLAN.md) — plan de trabajo, MoSCoW y decisiones.
-- [**docs/HALLAZGOS.md**](docs/HALLAZGOS.md) — hallazgos de la revisión inicial del repo.
+- [**docs/DATOS.md**](docs/DATOS.md) — ficha de datos (origen, fechas, volúmenes, cobertura, licencia).
+- [**docs/PLAN.md**](docs/PLAN.md) — objetivo, roles médico/paciente, MoSCoW, hipótesis y decisiones.
+- [**docs/MODELO_DATOS.md**](docs/MODELO_DATOS.md) — tratamiento, permisos, adherencia, sintéticos.
+- [**docs/AGENTE_PACIENTE.md**](docs/AGENTE_PACIENTE.md) — agente, tools y criterios de respuesta.
+- [**docs/CASOS_AGENTE_PACIENTE.md**](docs/CASOS_AGENTE_PACIENTE.md) — casos semilla para probar el agente.
+- [**docs/HALLAZGOS.md**](docs/HALLAZGOS.md) — revisión inicial del repositorio y hallazgos abiertos.
+- [**BITACORA.md**](BITACORA.md) — hitos de scraping, ETL, grafo y UI.

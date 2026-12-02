@@ -7,6 +7,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 
 ### Cambiado
 - `docs/HALLAZGOS.md`: H-03 pasa a **Resuelto** con la publicación de `docs/DATOS.md` y §7 documentado. — Agustín Díaz Barquinero, 01/12/2026
+- **`README.md` (F1/H1 — H-12):** narrativa MedicamentIA, arquitectura alineada con D-05 (tools, no fine-tune), vistas médico/paciente, resumen de volúmenes con puntero a `DATOS.md`, rutas locales quitadas. Cierra H-12 (cifras y afirmaciones); ampliación H1 (`.env`, tests, eval) pendiente de merge del PR #7. — Agustín Díaz Barquinero, 02/12/2026
+- `docs/HALLAZGOS.md`: H-12 pasa a **Resuelto**. — Agustín Díaz Barquinero, 02/12/2026
 
 ### Agregado
 - **Interfaz de paciente y panel de seguimiento del médico (P4: B6, C1, C2, D2).**

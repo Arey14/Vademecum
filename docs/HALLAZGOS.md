@@ -20,7 +20,7 @@
 | H-09 | 🟠 Alto | Huecos de cobertura en los datos | En curso (IDs únicos resueltos) | — |
 | H-10 | 🟡 Medio | Reproducibilidad: rutas absolutas, sin Makefile/Docker/tests | Abierto | — |
 | H-11 | 🟡 Medio | Dataset de fine-tuning circular y con errores de template | Fuera de alcance (D-05) | — |
-| H-12 | 🟡 Medio | README con cifras desactualizadas y afirmaciones no medidas | En curso (cifras del grafo actualizadas) | — |
+| H-12 | 🟡 Medio | README con cifras desactualizadas y afirmaciones no medidas | Resuelto (MedicamentIA, cifras + DATOS) | docs/F1+H1 |
 | H-13 | 🟡 Medio | El CLI de interacciones no corre en consolas de Windows (cp1252) | Resuelto | Germán |
 
 ---
@@ -111,6 +111,7 @@
 ### H-12 · README con cifras desactualizadas y afirmaciones no medidas
 - **Evidencia:** el README dice 11.135 relaciones producto-sustancia (en la base hay 12.088) y 12.900 producto-patología (hay 11.941). También promete respuestas "sin alucinaciones", algo que no está medido.
 - **Propuesta:** regenerar las cifras con un script y reemplazar afirmaciones por resultados medidos.
+- **Resolución (02/12/2026):** README reescrito (MedicamentIA, D-05, arquitectura LLM+tools; sin fine-tune ni promesas de alucinación medida). Volúmenes en resumen con medición 01/12/2026 y detalle en [`docs/DATOS.md`](DATOS.md). La parte operativa de **H1** del MVP (`.env`/LLM, `pytest`, evaluación) se documenta en el README cuando esté mergeado el [PR #7](https://github.com/Arey14/Vademecum/pull/7); lo demás de reproducibilidad sigue en **H-10**.
 
 ---
 
