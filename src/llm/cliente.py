@@ -63,6 +63,7 @@ class Respuesta:
     modelo: str = ""
     fin: str | None = None           # finish_reason: "stop", "tool_calls", "length"…
     uso_respaldo: bool = False
+    llm_run_id: int | None = None    # fila de LlmRun de este intento (si hay base)
 
     def mensaje_asistente(self) -> dict:
         """El turno del asistente en formato OpenAI, para agregarlo al historial."""
@@ -81,7 +82,7 @@ class Proveedor(Protocol):
     modelo: str
 
     def completar(self, mensajes: list[dict], tools: list[dict] | None = None,
-                  max_tokens: int = 800, temperatura: float = 0.0) -> Respuesta: ...
+                  max_tokens: int = 800, temperatura: float = 0.0, json_mode: bool = False) -> Respuesta: ...
 
 
 # Transporte HTTP inyectable (en los tests se reemplaza por uno falso).
@@ -128,11 +129,13 @@ class ProveedorOpenAICompat:
         self._post = transporte or _post_requests
 
     def completar(self, mensajes: list[dict], tools: list[dict] | None = None,
-                  max_tokens: int = 800, temperatura: float = 0.0) -> Respuesta:
+                  max_tokens: int = 800, temperatura: float = 0.0, json_mode: bool = False) -> Respuesta:
         cuerpo: dict = {"model": self.modelo, "messages": mensajes,
                         "max_tokens": max_tokens, "temperature": temperatura}
         if tools:
             cuerpo["tools"] = tools
+        if json_mode:  # llama.cpp y Groq restringen la salida a un objeto JSON
+            cuerpo["response_format"] = {"type": "json_object"}
         headers = {"Content-Type": "application/json"}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
@@ -186,8 +189,9 @@ class ClienteSimulado:
         self.pedidos: list[dict] = []
 
     def completar(self, mensajes: list[dict], tools: list[dict] | None = None,
-                  max_tokens: int = 800, temperatura: float = 0.0) -> Respuesta:
-        self.pedidos.append({"mensajes": mensajes, "tools": tools, "max_tokens": max_tokens})
+                  max_tokens: int = 800, temperatura: float = 0.0, json_mode: bool = False) -> Respuesta:
+        self.pedidos.append({"mensajes": mensajes, "tools": tools, "max_tokens": max_tokens,
+                             "json_mode": json_mode})
         if not self.guion:
             return Respuesta(texto="[modo simulado] No hay un modelo conectado (LLM_MODO=simulado).",
                              proveedor=self.nombre, modelo=self.modelo, fin="stop")
@@ -210,31 +214,33 @@ class ClienteLLM:
         self.max_tokens = max_tokens
 
     def completar(self, tarea: str, mensajes: list[dict], tools: list[dict] | None = None,
-                  max_tokens: int | None = None, temperatura: float = 0.0) -> Respuesta:
+                  max_tokens: int | None = None, temperatura: float = 0.0, json_mode: bool = False) -> Respuesta:
         max_tokens = max_tokens or self.max_tokens
+        args = (tarea, mensajes, tools, max_tokens, temperatura, json_mode)
         try:
-            r = self._intento(self.principal, tarea, mensajes, tools, max_tokens, temperatura)
+            r = self._intento(self.principal, *args)
         except ErrorConexion:
             if self.respaldo is None:
                 raise
-            r = self._intento(self.respaldo, tarea, mensajes, tools, max_tokens, temperatura)
+            r = self._intento(self.respaldo, *args)
             r.uso_respaldo = True
         return r
 
-    def _intento(self, proveedor: Proveedor, tarea, mensajes, tools, max_tokens, temperatura) -> Respuesta:
+    def _intento(self, proveedor: Proveedor, tarea, mensajes, tools, max_tokens, temperatura, json_mode) -> Respuesta:
         t0 = time.perf_counter()
         try:
-            r = proveedor.completar(mensajes, tools=tools, max_tokens=max_tokens, temperatura=temperatura)
+            r = proveedor.completar(mensajes, tools=tools, max_tokens=max_tokens, temperatura=temperatura,
+                                    json_mode=json_mode)
         except ErrorLLM as e:
             self._registrar(tarea, proveedor, latencia_ms=int((time.perf_counter() - t0) * 1000), error=str(e))
             raise
-        self._registrar(tarea, proveedor, r)
+        r.llm_run_id = self._registrar(tarea, proveedor, r)
         return r
 
     def _registrar(self, tarea: str, proveedor: Proveedor, r: Respuesta | None = None,
-                   latencia_ms: int = 0, error: str | None = None) -> None:
+                   latencia_ms: int = 0, error: str | None = None) -> int | None:
         if self.engine is None:
-            return
+            return None
         run = LlmRun(
             tarea=tarea, modelo=f"{proveedor.nombre}:{proveedor.modelo}",
             tokens_in=r.tokens_in if r else 0, tokens_out=r.tokens_out if r else 0,
@@ -244,6 +250,7 @@ class ClienteLLM:
         with Session(self.engine) as s:
             s.add(run)
             s.commit()
+            return run.id
 
 
 def _proveedor(modo: str, env: dict, prefijo: str) -> Proveedor:

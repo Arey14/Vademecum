@@ -6,6 +6,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 ## [Sin publicar]
 
 ### Agregado
+- **Seguimiento con LLM y evaluación (P3: D1, C3, E1, E2, E4, E7, H2, I4).**
+  - `src/llm/estructurado.py` (`completar_json`): JSON mode, validación con Pydantic, verificador opcional y un reintento que le devuelve el error al modelo. El cliente acepta `json_mode` y devuelve el `llm_run_id`.
+  - `src/seguimiento/extractor.py`: el texto del paciente se convierte en un evento (tipo, medicamento mencionado y normalizado, síntoma). El código resuelve el medicamento con el buscador. Si no hay un candidato claro, el evento queda en `requiere_confirmacion`. Incluye un baseline de reglas.
+  - `src/seguimiento/resumen.py`: resumen previo a la consulta sobre `digest_periodo`, con ids citados y verificación de ids y porcentajes. Se guarda en `Resumen` con sus `hechos_fuente`. `historial_crudo` es el baseline de H2. `digest_periodo` ahora muestra las sustancias y el síntoma extraídos de cada evento.
+  - `src/evaluacion/` (cohorte, eventos, resumenes): scripts con informes JSON en `data/eval/`, sobre dev por defecto.
+  - `Makefile` con las reglas setup, test, app, llm-prueba, cohorte y eval-*.
+  - `docs/SLIDE_LLM_SI_NO.md` y la sección 7 de `docs/LLM.md`.
+  - Cohorte fija: 60 pacientes, semilla 7, 30 días (37 dev / 23 test, 117 eventos).
+  - 18 tests nuevos (285 en total).
+  - Hallazgo: con los textos de plantillas, el baseline de reglas ya clasifica al 100 %, así que H3 necesita textos más variados.
+  - — Germán Samartino, 02/12/2026
 - `docs/PENDIENTES_MVP.md`: todos los pendientes del plan hasta el MVP del 3/12 (con prioridad, origen, dependencias y responsable), reparto entre 3 o 4 personas y cronograma. `docs/INSTRUCTIVO_GPU.md`: paso a paso para levantar llama.cpp en la PC con la RTX 3090, dar acceso por Tailscale, probar candidatos, medir y checklist del día de la demo. `.env.example`: el respaldo queda vacío por defecto (con `groq` sin key, el modo simulado fallaba al copiar el ejemplo). — Germán Samartino, 01/12/2026
 - **Cliente de LLM** (`src/llm/`), decisión D-27. Un solo cliente para llama.cpp local y Groq (API compatible con OpenAI, con `requests`), más un modo `simulado` por defecto. Respaldo automático a Groq si el principal no responde (conexión, timeout, 429 o 5xx; un rechazo 4xx no se reintenta). Cada intento queda en `LlmRun` como `proveedor:modelo`, con tokens, latencia, USD (tokens × precio + energía estimada en local) y error. Adaptador de las tools del formato Anthropic al formato OpenAI (`a_formato_openai`). CLI de prueba: `python -m src.llm "pregunta" [--tool]`. `.env.example`, `.env` en `.gitignore`, `requests==2.34.2` en `requirements.txt` y `docs/LLM.md` (cómo levantar `llama-server` y configurar Groq). 22 tests nuevos. — Germán Samartino, 01/12/2026
 - `docs/PLAN.md`: decisión **D-27** (llama.cpp local en la PC con RTX 3090, Groq gratis de respaldo; reemplaza a P-2) y pendientes actualizados. `docs/AGENTE_PACIENTE.md`: P-2 marcada como reemplazada. — Germán Samartino, 01/12/2026

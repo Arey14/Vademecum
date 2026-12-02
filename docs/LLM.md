@@ -67,3 +67,24 @@ La última línea muestra proveedor, tokens, latencia y USD. Si aparece `(respal
 
 Cada intento (incluidos los fallidos) queda en la tabla `llm_run`: `tarea`, `modelo` = `proveedor:modelo` (ej. `local:gpt-oss-20b`), `tokens_in`, `tokens_out`, `latencia_ms`, `costo_usd`, `ok` y `error`.
 `costo_usd` = tokens × precio por millón (0 en local y en Groq gratis) + energía en local: `LLM_WATTS` × tiempo × `LLM_USD_KWH`.
+
+## 7. Tareas de seguimiento y su evaluación
+
+| Módulo | Qué hace el LLM | Qué hace el código |
+|---|---|---|
+| `src/seguimiento/extractor.py` (D1, H3) | Texto del paciente → JSON `{tipo, medicamento_mencionado, medicamento_normalizado, sintoma}` | Valida con Pydantic, resuelve el medicamento con el buscador (D-18) y deja el evento en `requiere_confirmacion` si no hay un candidato claro |
+| `src/seguimiento/resumen.py` (C3, H2) | Redacta el resumen previo sobre el digest, citando ids `[toma:12]` | Arma el digest y verifica que los ids existan y que cada porcentaje coincida con una adherencia calculada; si falla, reintenta una vez devolviéndole el error |
+
+Las dos usan `src/llm/estructurado.py` (`completar_json`): JSON mode, validación, verificación opcional y reintento. Cada intento queda en `LlmRun` (`extraer_evento`, `resumen_previo`, `resumen_previo_baseline`).
+
+Evaluación (sobre la cohorte fija de `make cohorte`; por defecto el split **dev**):
+
+```bash
+make eval-cohorte                      # E7, sin LLM
+make eval-eventos LIMITE=20 PAUSA=2    # E2: reglas vs LLM
+make eval-resumen LIMITE=5 PAUSA=20    # E4: digest vs historial crudo
+```
+
+Los informes (métricas y detalle caso por caso) quedan en `data/eval/*.json`. Con Groq gratis conviene usar `PAUSA`: el historial crudo de un paciente ronda los 3.000 tokens.
+
+**Ojo con H3.** Los textos de la cohorte salen del redactor por plantillas, y el baseline de reglas los clasifica al 100 % (tipo y síntoma) y acierta la sustancia en el 94 %. Para que la comparación diga algo, hacen falta textos más variados: un redactor con LLM o un set chico escrito a mano.
