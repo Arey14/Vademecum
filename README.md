@@ -211,6 +211,9 @@ python3 src/dataset/generate_finetune_dataset.py
 
 ---
 
-## 📜 Bitácora Histórica de Desarrollo
+## 📜 Documentación
 
-Para consultar el registro cronológico detallado de todos los hitos de ingeniería, scraping, reestructuración modular y enriquecimiento semántico del proyecto, consulta la [**BITACORA.md**](file:///home/augusto/Desktop/Vademecum/BITACORA.md).
+- [**docs/DATOS.md**](docs/DATOS.md) — ficha de datos: fuente, fechas, volúmenes, cobertura y licencia/términos (H-03).
+- [**BITACORA.md**](BITACORA.md) — registro cronológico de hitos de scraping, ETL, grafo y UI.
+- [**docs/PLAN.md**](docs/PLAN.md) — plan de trabajo, MoSCoW y decisiones.
+- [**docs/HALLAZGOS.md**](docs/HALLAZGOS.md) — hallazgos de la revisión inicial del repo.

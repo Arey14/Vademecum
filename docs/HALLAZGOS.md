@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | H-01 | 🔴 Crítico | No hay LLM en el sistema | Abierto | — |
 | H-02 | 🔴 Crítico | No hay hipótesis, baseline ni evaluación | Abierto | — |
-| H-03 | 🔴 Crítico | Licencia y fecha de los datos no documentadas | Abierto | — |
+| H-03 | 🔴 Crítico | Licencia y fecha de los datos no documentadas | Resuelto | docs/DATOS.md (01/12/2026) |
 | H-04 | 🔴 Crítico | Historia de git con un único autor | Abierto | — |
 | H-05 | 🟠 Alto | Búsqueda de medicamentos peligrosa (match por substring) | Resuelto | Germán |
 | H-06 | 🟠 Alto | 75% de las interacciones vienen de propagación por clase sin validar | Abierto | — |
@@ -41,6 +41,7 @@
 - **Evidencia:** los datos se scrapearon de `ar.prvademecum.com` (`src/scraping/*`). No está registrada la licencia ni los términos de uso del sitio, ni la fecha de extracción.
 - **Por qué importa:** la consigna pide "fuentes con volumen, actualización y licencia identificados".
 - **Propuesta:** escribir una *data card* (`docs/DATOS.md`) con la fuente, los términos de uso, la fecha y los volúmenes. Evaluar las fuentes abiertas de ANMAT como complemento o alternativa.
+- **Resolución (01/12/2026):** ficha [`docs/DATOS.md`](DATOS.md) (F1): fuente, fechas de snapshot (versionado en git 17/09/2026; regeneración `producto_ref` 08/11/2026), volúmenes y cobertura medidos sobre `Final/vademecum_graph.db`, separación de datos sintéticos de pacientes. **§7:** condiciones de Clyna S.A. y copyright del sitio (revisión documental 01/12/2026; enlace a [privacidad/condiciones](https://www.prvademecum.com/privacidad.html)); sin licencia abierta; encuadre de `Final/` en el repo para reproducibilidad del TP en contexto académico.
 
 ### H-04 · Historia de git con un único autor
 - **Evidencia:** 4 commits del 17/09/2026, todos del mismo autor.
