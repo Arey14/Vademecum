@@ -13,6 +13,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
   - `src/evaluacion/reporte.py` (`make reporte`): junta los informes en `RESULTADOS.md`.
   - `make eval-final CONFIRMO=si`: la corrida única sobre test en `data/eval/final/`.
   - INSTRUCTIVO_GPU §8 a §8c y PENDIENTES actualizados.
+- **F2: precisión de las interacciones del grafo (H-06).** `src/evaluacion/precision_grafo.py` saca una muestra fija de 100 aristas de `sustancia_interaccion` (40 de clase, 40 directas, 20 de contraindicación) y arma `data/etiquetado/F2_muestra_interacciones.csv` con las oraciones de las dos monografías que respaldan cada arista. Con las etiquetas, `make f2-precision` calcula la precisión por tipo con intervalo de Wilson y la ponderada por el tamaño de cada tipo en el grafo; `RESULTADOS.md` la incluye. Criterio de etiquetado en `docs/ETIQUETADO_F2.md`. — P3
   - 3 tests nuevos.
   - — Germán Samartino, 02/12/2026
 - **Resumen posterior para el paciente (C4) y calendario .ics (C5, parte 1).**

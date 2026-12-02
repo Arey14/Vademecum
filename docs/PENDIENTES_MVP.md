@@ -16,7 +16,7 @@ Hay que mergearlos **en este orden y sin squash**, porque cada uno se apoya en e
 | 4 | [#10](https://github.com/Arey14/Vademecum/pull/10) | `feat/b1-loop-agente-paciente` | Loop del agente del paciente | B1 |
 | 5 | [#11](https://github.com/Arey14/Vademecum/pull/11) | `feat/b3-verificar-medicamento-externo` | Tool T3 `verificar_medicamento_externo` | B3 |
 | 6 | #12 | `feat/seguimiento-llm` | Extractor, resúmenes previo y posterior, `.ics`, scripts de evaluación (B5, E2, E2b, E4, E7), Makefile. Ya incluye #7 a #11 (se mergeó #11 para poder escribir B5) | B5 (script), C3, C4, C5 (.ics), D1, E1, E2, E2b, E4, E7, H2, I4 |
-| 7 | (a abrir) | `feat/evaluacion-p1` | Herramientas para las corridas de P1: trazas de las evaluaciones, velocidad, costos, corrida final y reporte | A5, E5, E6 (scripts) |
+| 7 | (a abrir) | `feat/evaluacion-p1` | Herramientas para las corridas de P1: trazas de las evaluaciones, velocidad, costos, corrida final y reporte; muestra y cálculo de F2 | A5, E5, E6 (scripts), F2 |
 
 #10 y #11 ya incluyen los commits de #7. Si se mergean antes, #7 queda vacío y se cierra solo.
 
@@ -119,7 +119,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
 | F1 | Ficha de datos `docs/DATOS.md`: fuente, fecha de extracción, términos de uso, volúmenes, cobertura (H-09) | H-03 (crítico) | MVP | — | P4 |
-| F2 | Precisión de las interacciones: muestra de 100 aristas revisada a mano (L2) | H-06 | Si llegamos | — | P1 |
+| F2 | Precisión de las interacciones: muestra de 100 aristas revisada a mano (L2) · **Muestra y script hechos (02/12, P3)**: la planilla `data/etiquetado/F2_muestra_interacciones.csv` (40 de clase, 40 directas, 20 de contraindicación, con las oraciones de evidencia) y `make f2-precision` (precisión por tipo con IC de Wilson y ponderada por el grafo, también en `RESULTADOS.md`). Falta etiquetar: ~1 h, no necesita el modelo, criterio en `docs/ETIQUETADO_F2.md` | H-06 | Si llegamos | — | Quien tenga tiempo |
 | F3 | Severidad de las interacciones (semáforo) | H-07 | Próximo paso | — | — |
 | F4 | Alcohol y alimentos como nodos del grafo (hoy se cubre en parte con `consultar_prospecto`) | H-08 | Próximo paso | — | — |
 
@@ -157,12 +157,12 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 
 | Persona | Foco | Tareas MVP | Si llegamos |
 |---|---|---|---|
-| **P1** (PC con GPU) | Infraestructura, modelo y corridas | A1 (merge), A2, A4, A5, E5, E6 | F2, H3 |
+| **P1** (PC con GPU) | Infraestructura, modelo y corridas | A1 (merge), A2, A4, A5, E5, E6 | H3 |
 | **P2** | Agente del paciente | B1, B2, B3, B4, B5 (casos), E3 | B7, G1 |
 | **P3** | LLM de seguimiento y evaluación | A1 (PR), B5 (script), C3, D1, E1, E2, E2b, E4, E7, H2, I4 | C4 |
 | **P4** | Interfaz, datos y presentación | B6, C1, C2 (con el botón del resumen), F1, H1, I1 (coordina), I3 | C5, D2, G2 |
 
-Todos: A3, E8, H4, I2, I5.
+Todos: A3, E8, H4, I2, I5. Si alguien tiene una hora libre: etiquetar F2.
 
 ### Avance al 02/12, mediodía
 
@@ -170,7 +170,7 @@ Todos: A3, E8, H4, I2, I5.
 |---|---|---|
 | **P1** | — (sin novedades en el repo) | **Mergear #7 a #12** (§0), A2 (llama-server y Tailscale), A4 con `make eval-casos`, y correr los comandos ya armados: `make velocidad` (A5), las evaluaciones de dev y `make costos` (E5), y `make eval-final CONFIRMO=si` (E6). INSTRUCTIVO_GPU §8 a §8c |
 | **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5: revisar `agente_dev.jsonl` y escribir los casos de test · revisar las etiquetas de E2b · E3 |
-| **P3** | A1 (PR), B5 (script y JSONL), C3, **C4**, **C5 (.ics)**, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 | Abrir el PR de `feat/seguimiento-llm` · con los JSON de `data/eval/` que pase P1, armar las slides de resultados de H2 y H3 |
+| **P3** | A1 (PR), B5 (script y JSONL), C3, **C4**, **C5 (.ics)**, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 · scripts de A5, E5, E6 y F2 para P1 (`feat/evaluacion-p1`) | Abrir el PR de `feat/seguimiento-llm` · con los JSON de `data/eval/` que pase P1, armar las slides de resultados de H2 y H3 |
 | **P4** | — (sin novedades en el repo) | B6, C1, C2 (con el resumen), F1, H1, I1, I3 |
 
 ## 5. Si son tres personas

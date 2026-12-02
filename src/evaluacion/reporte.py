@@ -4,7 +4,7 @@
     python -m src.evaluacion.reporte --dir data/eval/final # la corrida final sobre test (E6)
 
 Toma el informe más reciente de cada tipo (cohorte, eventos, resúmenes, casos del agente,
-costos, velocidad). Lo que no se corrió aparece como "sin corrida".
+costos, velocidad, precisión del grafo). Lo que no se corrió aparece como "sin corrida".
 """
 import argparse
 import json
@@ -124,6 +124,22 @@ def seccion_cohorte(inf: dict | None) -> str:
             + ", ".join(f"{k} {_pct(v)}" for k, v in inf["adherencia_verdadera_por_arquetipo"].items()) + ".\n")
 
 
+def seccion_grafo(inf: dict | None) -> str:
+    titulo = "### Precisión de las interacciones del grafo (F2)\n\n"
+    if not inf:
+        return titulo + "Sin etiquetar (docs/ETIQUETADO_F2.md).\n"
+    filas = [[t, str(d["muestra"]), str(d["si"]), str(d["no"]), str(d["duda"]), _pct(d["precision"]),
+              f"{_pct(d['ic95'][0])} – {_pct(d['ic95'][1])}" if d.get("ic95") else "—",
+              str(d.get("aristas_en_el_grafo") or "—")] for t, d in inf["por_tipo"].items()]
+    pie = (f"\nPrecisión ponderada por el tamaño de cada tipo: **{_pct(inf['precision_ponderada'])}** "
+           f"(≈ {inf['aristas_correctas_estimadas']} de {inf['aristas_en_el_grafo']} aristas)."
+           if inf.get("precision_ponderada") is not None else "")
+    if inf.get("sin_etiqueta"):
+        pie += f" Quedan {len(inf['sin_etiqueta'])} filas sin etiquetar."
+    return (titulo + _tabla(["Tipo", "Muestra", "Sí", "No", "Duda", "Precisión", "IC 95 %", "Aristas en el grafo"],
+                            filas) + pie + "\n")
+
+
 def armar(carpeta: Path) -> str:
     eventos = [p for p in sorted(carpeta.glob("eventos_*.json")) if "dificiles" not in p.name]
     partes = [
@@ -139,6 +155,7 @@ def armar(carpeta: Path) -> str:
                     [sorted(carpeta.glob(f"velocidad_{m}_*.json"))[-1] for m in ("local", "groq")
                      if list(carpeta.glob(f"velocidad_{m}_*.json"))]]),
         seccion_cohorte(_ultimo(carpeta, "cohorte_*.json")),
+        seccion_grafo(_ultimo(carpeta, "precision_grafo_*.json") or _ultimo(SALIDA, "precision_grafo_*.json")),
     ]
     return "\n".join(partes)
 

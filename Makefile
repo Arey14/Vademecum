@@ -35,7 +35,7 @@ LIM = $(if $(LIMITE),--limite $(LIMITE),)
 MODO ?=
 FINAL = EVAL_SALIDA=data/eval/final
 
-.PHONY: setup test app llm-prueba cohorte eval-cohorte eval-eventos eval-eventos-dificiles eval-resumen eval-casos eval velocidad costos reporte eval-final
+.PHONY: setup test app llm-prueba cohorte eval-cohorte eval-eventos eval-eventos-dificiles eval-resumen eval-casos eval velocidad costos reporte eval-final f2-muestra f2-precision
 
 setup:
 	python -m venv .venv
@@ -81,6 +81,13 @@ costos:
 
 reporte:
 	$(PY) -m src.evaluacion.reporte
+
+# F2: precisión de las interacciones del grafo (docs/ETIQUETADO_F2.md). No usa el modelo.
+f2-muestra:
+	$(PY) -m src.evaluacion.precision_grafo muestra $(if $(FORZAR),--forzar,)
+
+f2-precision:
+	$(PY) -m src.evaluacion.precision_grafo calcular
 
 # E6: se corre UNA sola vez, con el código congelado y el modelo elegido.
 eval-final:
