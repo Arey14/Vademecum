@@ -10,7 +10,8 @@ Secciones (columnas de `sustancias` en Final/vademecum_graph.db):
     como_tomarlo        solo las frases de dosificacion y precauciones sobre cómo tomarlo
                         (comidas, tragar entero, con agua, disolver, postura...) y la
                         presentación del producto (comprimido, jarabe, inyectable...) (P-10, P-12).
-                        Nunca la dosificación entera (P-4)
+                        Nunca la dosificación entera, y las dosis y frecuencias que queden en
+                        esas frases salen tapadas como [dosis] y [frecuencia] (P-4, B2)
     efectos_adversos    reacciones_adversas
     precauciones, interacciones, contraindicaciones   (misma columna)
 
@@ -115,6 +116,53 @@ def frases_modo_de_toma(texto: str | None, incluir_inyectables: bool = True) -> 
 
 
 # --------------------------------------------------------------------------------------
+# Dosis tapadas (P-4, B2)
+# --------------------------------------------------------------------------------------
+# Las frases sobre cómo tomarlo suelen traer la dosis general ("Adultos: 400mg tres veces al
+# día, junto con las comidas"). Descartarlas perdería el modo de toma, así que se tapan la
+# cantidad y la frecuencia, y el resto queda: "Adultos: [dosis] [frecuencia], junto con las
+# comidas". La dosis y los horarios del paciente salen del esquema, no del prospecto.
+# En la base real, 175 de las 421 frases (158 de las 339 sustancias) traen alguna.
+TAPA_DOSIS = "[dosis]"
+TAPA_FRECUENCIA = "[frecuencia]"
+
+_NUM = r"\d+(?:[.,]\d+)?(?:\s*1/2)?"
+_RANGO = rf"{_NUM}(?:\s*(?:a|-|y|o)\s*{_NUM})*(?:\s+millones de)?"
+_NUM_PALABRA = r"(?:una|un|dos|tres|cuatro|cinco|seis|media|medio)"
+_UNIDAD = (
+    r"(?:mg|g|gr|grs|gramos?|miligramos?|mcg|ug|microgramos?|ml|mililitros?|ui|u|unidades|meq|mmol"
+    r"|gotas?|comprimidos?|comp|capsulas?|caps|grageas?|tabletas?|sobres?|cucharad\w*|ampollas?"
+    r"|disparos?|puffs?|inhalaciones|aplicaciones|tomas|dosis)"
+)
+_UNIDAD_CONTABLE = r"(?:gotas?|comprimidos?|capsulas?|grageas?|tabletas?|sobres?|cucharad\w*|tomas)"
+_POR = r"(?:\s*/\s*(?:kg|m2|dias?|d|horas?|h|semanas?)\b)*"
+# Un volumen de agua para disolver o tragar no es una dosis ("50 mililitros de agua").
+_NO_ES_DOSIS = r"(?!\s+de\s+(?:agua|liquido))"
+_CANTIDAD = re.compile(
+    rf"\b(?:{_RANGO}\s*{_UNIDAD}|{_NUM_PALABRA}\s+{_UNIDAD_CONTABLE}){_POR}\b{_NO_ES_DOSIS}"
+)
+_FRECUENCIA = re.compile(
+    rf"\b(?:(?:{_RANGO}|{_NUM_PALABRA}|una sola)\s+(?:veces|vez)\s+(?:(?:al|por|a la|cada)\s+)?(?:dia|semana|mes)"
+    rf"|cada\s+{_RANGO}\s*(?:horas?|hs|h|dias?|semanas?))\b"
+)
+_TAPAS_REPETIDAS = re.compile(r"\[dosis\](?:\s*\(\[dosis\]\)|\s+(?:a|o|y)\s+\[dosis\])+")
+
+
+def _plano_alineado(texto: str) -> str:
+    """Como `_plano`, pero con un carácter por carácter, para usar las posiciones en el original."""
+    return "".join(p if len(p := _plano(c)) == 1 else ("u" if c in "µμ" else "?") for c in texto)
+
+
+def tapar_dosis(frase: str) -> str:
+    """Reemplaza cantidades por [dosis] y frecuencias por [frecuencia]."""
+    for patron, tapa in ((_CANTIDAD, TAPA_DOSIS), (_FRECUENCIA, TAPA_FRECUENCIA)):
+        tramos = [m.span() for m in patron.finditer(_plano_alineado(frase))]
+        for inicio, fin in reversed(tramos):
+            frase = frase[:inicio] + tapa + frase[fin:]
+    return _TAPAS_REPETIDAS.sub(TAPA_DOSIS, frase)
+
+
+# --------------------------------------------------------------------------------------
 # Presentación del producto (P-12)
 # --------------------------------------------------------------------------------------
 # Se busca en nombre, presentacion, composicion y descripcion del producto, que usan
@@ -180,6 +228,7 @@ class LectorVademecum:
         ruta = Path(db_path) if db_path else GRAPH_DB_PATH
         if not ruta.exists():
             raise FileNotFoundError(f"No existe la base del vademécum en {ruta}. Ver README (make graph).")
+        self.ruta = ruta  # la usa también verificar_medicamento_externo (misma base)
         self._uri = f"{ruta.resolve().as_uri()}?mode=ro"
 
     def _fila(self, sql: str, params: tuple, columnas: tuple[str, ...]) -> dict[str, str] | None:
@@ -224,7 +273,7 @@ def texto_de_seccion(seccion: str, ficha: dict[str, str], incluir_inyectables: b
     if seccion == "como_tomarlo":
         frases: list[str] = []
         for columna in SECCIONES[seccion]:
-            nuevas = frases_modo_de_toma(ficha.get(columna), incluir_inyectables)
+            nuevas = [tapar_dosis(f) for f in frases_modo_de_toma(ficha.get(columna), incluir_inyectables)]
             frases += [f for f in nuevas if f not in frases]
         return " ".join(frases)
     return "\n".join(t.strip() for c in SECCIONES[seccion] if (t := (ficha.get(c) or "").strip()))
@@ -274,13 +323,15 @@ def consultar_prospecto(
     return resultado
 
 
-# Definición para la Messages API (`tools=[...]`). Fija: no cambia por paciente (caché).
+# Definición de la herramienta (name / description / input_schema). El loop la pasa al formato
+# OpenAI con src.llm.herramientas.a_formato_openai (D-27). Fija: no cambia por paciente.
 HERRAMIENTA = {
     "name": "consultar_prospecto",
     "description": (
         "Devuelve una sección del prospecto oficial de un medicamento del esquema del paciente, "
         "con un texto por principio activo. Usala antes de responder cualquier pregunta sobre "
-        "el prospecto. `como_tomarlo` no trae la dosis: trae la presentación del producto "
+        "el prospecto. `como_tomarlo` no trae la dosis (aparece tapada como [dosis] y [frecuencia]): "
+        "trae la presentación del producto "
         "(comprimido, jarabe, inyectable...) y las frases sobre cómo tomarlo (con o sin comida, "
         "tragar entero, con agua, disolver, postura); consultala cuando el esquema no lo indica. "
         "Si devuelve estado \"sin_informacion\", el prospecto no dice nada sobre eso."

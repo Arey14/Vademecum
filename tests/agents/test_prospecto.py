@@ -1,5 +1,7 @@
 import json
+import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -10,7 +12,7 @@ from src.agents import prospecto
 from src.agents.contexto_paciente import abrir_sesion_paciente
 from src.agents.prospecto import (
     HERRAMIENTA, SECCIONES, ConsultaInvalida, LectorVademecum, consultar_prospecto, frases_modo_de_toma,
-    presentacion_del_producto, texto_de_seccion,
+    presentacion_del_producto, tapar_dosis, texto_de_seccion,
 )
 from src.config import GRAPH_DB_PATH
 from src.treatment import pacientes as pac
@@ -27,6 +29,7 @@ ALENDRONATO_DOSIS = (
     "Por la mañana en ayunas (30 a 60 minutos antes del desayuno) se aconseja una dosis de 5mg o como "
     "alternativa 2 horas y media después de la ingestión (desayuno, almuerzo o cena)."
 )
+ALENDRONATO_TAPADO = ALENDRONATO_DOSIS.replace("5mg", "[dosis]")
 RISEDRONATO_POSTURA = (
     "Se aconseja administrar el comprimido en posición de pie y con abundante líquido, y los pacientes "
     "no deben acostarse durante los 30 minutos posteriores a la toma del fármaco."
@@ -81,6 +84,46 @@ def test_frases_de_vias_inyectables_solo_si_el_producto_es_inyectable():
 def test_separa_frases_sin_cortar_abreviaturas():
     texto = "1er. día: 8 a 12mg. Tomar con las comidas. Mantenimiento: 1mg/día."
     assert frases_modo_de_toma(texto) == ["Tomar con las comidas."]
+
+
+# --- Dosis tapadas (P-4, B2) --------------------------------------------------------
+
+@pytest.mark.parametrize("frase, tapada", [
+    (ALENDRONATO_DOSIS, ALENDRONATO_TAPADO),
+    ("Adultos: 10mg, 30 minutos antes de cada comida y al acostarse, hasta 4 veces por día.",
+     "Adultos: [dosis], 30 minutos antes de cada comida y al acostarse, hasta [frecuencia]."),
+    ("Adultos: 400mg tres veces al día, junto con las comidas.",
+     "Adultos: [dosis] [frecuencia], junto con las comidas."),
+    ("Adultos: de 30 a 300mg/día, preferentemente con las comidas.",
+     "Adultos: de [dosis], preferentemente con las comidas."),
+    ("Tomar un comprimido cada 8 horas con agua.", "Tomar [dosis] [frecuencia] con agua."),
+    ("Tomar 1 a 2 cápsulas con abundante líquido.", "Tomar [dosis] con abundante líquido."),
+    ("Por vía oral 100mg 1 vez por día, preferentemente antes de la primera comida del día.",
+     "Por vía oral [dosis] [frecuencia], preferentemente antes de la primera comida del día."),
+    ("Oral, inicialmente 2,16g (20mEq) tres veces al día o 1,62g (15mEq) con las comidas.",
+     "Oral, inicialmente [dosis] [frecuencia] o [dosis] con las comidas."),
+    ("En dosis de 2-3 gramos por día dividida en 2 ó 3 tomas, con las comidas.",
+     "En dosis de [dosis] por día dividida en [dosis], con las comidas."),
+    ("Las formas orales se administran mejor en 3 o 4 dosis diarias, después de las comidas.",
+     "Las formas orales se administran mejor en [dosis] diarias, después de las comidas."),
+    ("Se aconsejan 3300U con cada comida.", "Se aconsejan [dosis] con cada comida."),
+    ("Dosis usual: 20 gotas 3 veces por día, antes de las comidas.",
+     "Dosis usual: [dosis] [frecuencia], antes de las comidas."),
+])
+def test_tapa_dosis_y_frecuencias(frase, tapada):
+    assert tapar_dosis(frase) == tapada
+
+
+@pytest.mark.parametrize("frase", [
+    RISEDRONATO_POSTURA,
+    "Administrar 1 hora antes o 2 horas después de las comidas.",
+    "Si el paciente no puede tragar el comprimido, este puede dispersarse en 50 mililitros de agua.",
+    "Se recomienda beber aproximadamente 240ml de agua con cada dosis.",
+    "Niños mayores de 12 años: tragar entero, sin masticar.",
+    "Tragar el comprimido entero con un vaso de agua.",
+])
+def test_no_tapa_tiempos_edades_ni_agua(frase):
+    assert tapar_dosis(frase) == frase
 
 
 # --- Presentación del producto --------------------------------------------------------
@@ -192,7 +235,7 @@ def test_como_tomarlo_trae_presentacion_y_modo_de_toma(datos, lector):
     assert r["estado"] == "ok" and r["medicamento"] == "ALENATO 70"
     assert r["presentacion"] == {"formas": ["comprimido"], "particularidades": []}
     assert r["principios_activos"][0]["texto"] == (
-        f"{ALENDRONATO_DOSIS} Permanecer erguido 30 minutos. No tomar con leche."
+        f"{ALENDRONATO_TAPADO} Permanecer erguido 30 minutos. No tomar con leche."
     )
 
 
@@ -209,7 +252,7 @@ def test_como_tomarlo_descarta_vias_inyectables_si_el_producto_no_lo_es(datos, l
     comp = consultar_prospecto(s, sesion, ids["tioctico_comp"], "como_tomarlo", lector)
     iny = consultar_prospecto(s, sesion, ids["tioctico_iny"], "como_tomarlo", lector)
     assert comp["principios_activos"][0]["texto"] == "Vía oral: con las comidas."
-    assert VIA_IV in iny["principios_activos"][0]["texto"]
+    assert tapar_dosis(VIA_IV) in iny["principios_activos"][0]["texto"]
 
 
 def test_otras_secciones_y_varios_principios_activos(datos, lector):
@@ -283,6 +326,21 @@ def test_base_real_enalapril_no_dice_como_tomarlo():
 @real
 def test_base_real_metoclopramida_distingue_adultos_y_ninos():
     texto = _como_tomarlo_real("Metoclopramida")
-    assert texto.startswith("Adultos: 10mg, 30 minutos antes de cada comida") and "Dosis pediátricas" in texto
+    assert texto.startswith("Adultos: [dosis], 30 minutos antes de cada comida") and "Dosis pediátricas" in texto
     reliveran = presentacion_del_producto(LectorVademecum().producto("pv-3741"))
     assert reliveran == {"formas": ["comprimido", "gotas", "inyectable"], "particularidades": ["sublingual"]}
+
+
+@real
+def test_base_real_como_tomarlo_nunca_trae_una_dosis():
+    """B2: en ninguna sustancia de la base `como_tomarlo` deja pasar una cantidad con su unidad."""
+    dosis = re.compile(r"\d\s*(?:mg|mcg|µg|ui|meq|g|gr|gramos?|comprimidos?|c[aá]psulas?|gotas)\b", re.I)
+    lector = LectorVademecum()
+    with closing(sqlite3.connect(GRAPH_DB_PATH)) as con:
+        nombres = [n for (n,) in con.execute("SELECT nombre FROM sustancias")]
+    con_dosis = {}
+    for nombre in nombres:
+        texto = texto_de_seccion("como_tomarlo", lector.ficha(nombre, SECCIONES["como_tomarlo"]))
+        if m := dosis.search(texto):
+            con_dosis[nombre] = texto[max(0, m.start() - 40):m.end() + 20]
+    assert con_dosis == {}
