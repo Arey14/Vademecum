@@ -2,19 +2,52 @@
 
 Trabajo práctico **IA Agéntica (2026)**. El sistema une un **snapshot del [PR Vademécum](https://ar.prvademecum.com)** (`Final/vademecum_graph.db`) con el **tratamiento de cada paciente** (`data/treatment.db`).
 
-- **Médico:** formulario en Streamlit para dar de alta pacientes, registrar consultas e **indicar medicación** (autocompletado del vademécum; alertas de duplicidad e interacción antes de confirmar).
-- **Paciente:** misma aplicación, vista de **solo lectura** del esquema (identificación por ID del paciente).
-- **Agente del paciente** (`src/agents/`): LLM con **herramientas** que leen el vademécum y el esquema de la sesión.
+- **Médico:** alta de pacientes, indicación de medicación (autocompletado del vademécum; alertas de duplicidad e interacción), consultas, seguimiento de adherencia y resúmenes previo/posterior con LLM.
+- **Paciente:** misma aplicación, vista personalizada del esquema con agenda de tomas, descarga de calendario `.ics` y chat con el agente.
+- **Agente del paciente** (`src/agents/`): LLM con **herramientas** (T1/T2/T3) que leen el vademécum y el esquema de la sesión; loop con memoria de sesión.
+- **Evaluación reproducible** (`src/evaluacion/`): hipótesis H1–H4, cohorte sintética de 60 pacientes, scripts de benchmark y reporte.
 
-Servicio web y visualizador: **`streamlit run app.py`**. Alcance funcional, MoSCoW y decisiones: [**docs/PLAN.md**](docs/PLAN.md). Ficha del corpus: [**docs/DATOS.md**](docs/DATOS.md).
+**Interfaz:** aplicación Streamlit (`make app`) con cinco modos en el sidebar: flujo **médico–paciente** (indicación, seguimiento, agenda, agente, eventos) y **exploración del grafo** farmacológico (combinaciones, entidades, red de interacciones). Detalle en la sección **Ejecutar la aplicación** (más abajo).
+
+Alcance funcional: **[docs/PLAN.md](docs/PLAN.md)**. Ficha del corpus: **[docs/DATOS.md](docs/DATOS.md)**. Cliente LLM: **[docs/LLM.md](docs/LLM.md)**.
 
 ---
 
+
+
 ## 🏛️ Arquitectura del sistema
+
+
+
+### Aplicación
+
+Consultas e interacciones sobre el vademécum son **determinísticas** (`src/tools/`, grafo). El agente y los resúmenes consumen el mismo corpus y el esquema vía **tools** documentadas en `src/agents/` y `docs/AGENTE_PACIENTE.md`.
+
+```
+                    Final/vademecum_graph.db
+                              │
+        ┌─────────────────────┼─────────────────────┐
+        ▼                     ▼                     ▼
+ check_interactions      Streamlit (app.py)    src/agents/
+ CLI + vistas de grafo   formulario médico     AgentePaciente
+        │                vista paciente        tools T1/T2/T3
+        │                     ├── data/treatment.db      │
+        └── buscador ─────────┘   (esquemas, tomas)      │
+                                                          ▼
+                                                    src/llm/
+                                               cliente intercambiable
+                                            llama.cpp local · Groq respaldo
+                                                          │
+                                                    src/seguimiento/
+                                                 extractor de eventos
+                                              resumen previo / posterior
+```
+
+Detalle del cliente LLM (modos, variables de entorno, GPU): **[docs/LLM.md](docs/LLM.md)**.
 
 ### Pipeline de datos (origen del vademécum)
 
-Extracción desde [ar.prvademecum.com](https://ar.prvademecum.com), limpieza y carga al grafo. Detalle de fuentes, fechas y volúmenes en [**docs/DATOS.md**](docs/DATOS.md).
+Extracción desde [ar.prvademecum.com](https://ar.prvademecum.com), limpieza y carga al grafo. Detalle de fuentes, fechas y volúmenes en **[docs/DATOS.md](docs/DATOS.md)**.
 
 ```
                   ┌──────────────────────────────────────────────┐
@@ -30,248 +63,284 @@ Extracción desde [ar.prvademecum.com](https://ar.prvademecum.com), limpieza y c
                                          │
                                          ▼
                   ┌──────────────────────────────────────────────┐
-                  │  Grafo (NetworkX) + SQLite                 │
-                  │       vademecum_graph.db                   │
-                  │  (volúmenes → sección resumen más abajo)   │
+                  │  Grafo (NetworkX) + SQLite                   │
+                  │       vademecum_graph.db                     │
+                  │  (volúmenes → sección resumen más abajo)     │
                   └──────────────────────────────────────────────┘
 ```
 
-### Aplicación (MVP)
-
-Consultas e interacciones sobre el vademécum son **determinísticas** (`src/tools/`, grafo). El agente y los resúmenes con LLM consumen el mismo corpus y el esquema vía **tools** documentadas en `src/agents/` y `docs/AGENTE_PACIENTE.md`.
-
-```
-                    Final/vademecum_graph.db
-                              │
-        ┌─────────────────────┼─────────────────────┐
-        ▼                     ▼                     ▼
- check_interactions      Streamlit (app.py)    Agente paciente
- CLI + vistas de grafo   formulario médico     tools + LLM
-        │                 vista paciente            │
-        │                     ├── data/treatment.db
-        └── buscador ───────┘   (esquemas, tomas)
-```
-
-Regeneración del snapshot: `src/scraping/`, `src/etl/`, `src/graph/`. El JSONL en `Final/vademecum_finetune_train.jsonl` es artefacto histórico; alcance del modelo en [**docs/PLAN.md**](docs/PLAN.md) (D-05).
-
 ---
+
+
 
 ## 📂 Estructura del Repositorio
 
 ```text
 Vademecum/
 ├── Final/                               # 🔒 Datasets Finales y Artefactos de Producción
-│   ├── todo.txt                         # Hoja de ruta y pasos futuros
-│   ├── vademecum_finetune_train.jsonl   # Artefacto histórico (no usado en MVP; ver PLAN D-05)
 │   ├── vademecum_graph.db               # Base SQLite indexada del Grafo (19.087 interacciones)
 │   ├── vademecum_graph.json             # Grafo de red exportado en JSON
 │   ├── vademecum_laboratorios.csv       # Catálogo maestro de laboratorios
 │   ├── vademecum_productos.csv          # Catálogo maestro de productos comerciales
-│   └── vademecum_sustancias.csv         # Fichas técnicas de principios activos
+│   ├── vademecum_sustancias.csv         # Fichas técnicas de principios activos
+│   └── vademecum_finetune_train.jsonl   # Artefacto histórico de fine-tuning (ver PLAN D-05)
 │
 ├── data/
-│   └── intermediate/                    # Datos y bases intermedias de trabajo ETL
-│       ├── Lista_productos.csv
-│       ├── vademecum.db
-│       ├── vademecum_laboratorios.csv
-│       ├── vademecum_productos_complete.csv
-│       └── vademecum_sustancias.csv
-│
-├── logs/                                # Logs de ejecución de scrapers y pipelines
-│   └── scrape.log
+│   ├── treatment.db                     # Esquemas, tomas y seguimiento de pacientes reales
+│   ├── synthetic/                       # Cohorte sintética (excluida de git; make cohorte)
+│   ├── eval/                            # Trazas de evaluación y RESULTADOS.md
+│   └── intermediate/                    # Datos intermedios de ETL
 │
 ├── src/                                 # Código Fuente Modular
 │   ├── config.py                        # Configuración centralizada de rutas dinámicas
 │   │
+│   ├── llm/                             # Cliente LLM intercambiable
+│   │                                    #   simulado · llama.cpp local · Groq de respaldo
+│   │
+│   ├── agents/                          # Agente del paciente (loop, tools, prompts)
+│   │   └── AgentePaciente               # Herramientas T1 / T2 / T3
+│   │
+│   ├── seguimiento/                     # Extractor de eventos, resumen previo/posterior
+│   │   ├── resumen.py                   # Resumen previo (antes de consulta)
+│   │   └── resumen_posterior.py         # Resumen posterior (tras consulta)
+│   │
+│   ├── evaluacion/                      # Scripts de benchmark (H1–H4)
+│   │   └── casos_agente, velocidad, costos, reporte
+│   │
+│   ├── treatment/                       # Esquema de tomas, calendario .ics
+│   ├── synthetic/                       # Generador de cohorte sintética
+│   │
 │   ├── scraping/                        # 1. Módulo de Extracción Web
-│   │   ├── collect_product_urls.py      # Recolección masiva de URLs de productos
-│   │   ├── scrape_vademecum_labs.py     # Scraper de laboratorios farmacéuticos
-│   │   ├── scrape_vademecum_productos.py# Scraper de fichas de medicamentos
-│   │   └── scrape_vademecum_sustancias.py # Scraper de sustancias y monografías
-│   │
 │   ├── etl/                             # 2. Módulo de Limpieza y Transformación
-│   │   ├── fill_principios_patologias.py# Enriquecimiento y parsing de componentes
-│   │   ├── fix_lab_names.py             # Normalización de nombres de laboratorios
-│   │   ├── merge_datasets.py            # Fusión y desduplicación de lotes
-│   │   └── migrar_a_sqlite.py           # Migración a base de datos relacional
-│   │
 │   ├── graph/                           # 3. Construcción del Grafo de Conocimiento
-│   │   ├── build_vademecum_graph.py     # Generador de vademecum_graph.json y .db
-│   │   └── pharmacological_classes.py   # Taxonomía de 25+ familias farmacológicas y alias
-│   │
 │   ├── dataset/                         # Generador del JSONL histórico (ver PLAN D-05)
-│   │   └── generate_finetune_dataset.py
 │   │
-│   ├── treatment/                       # Esquemas, tomas, adherencia (médico / paciente)
-│   ├── agents/                          # Agente del paciente (prospecto, prompts)
-│   ├── synthetic/                       # Pacientes sintéticos para evaluación
+│   ├── tools/                           # Motor de consulta y evaluación clínica
+│   │   └── check_interactions.py
 │   │
-│   ├── tools/                           # 5. Herramientas CLI y Evaluación
-│   │   └── check_interactions.py        # Motor de consulta y evaluación clínica
-│   │
-│   └── ui/                              # 6. Componentes del Visualizador Interactivo
+│   └── ui/                              # Componentes del Visualizador Interactivo
 │       ├── __init__.py
-│       ├── graph_renderer.py            # Generador de subgrafos interactivos PyVis
-│       └── views.py                     # Vistas de combinaciones, entidades y mapa global
+│       ├── graph_renderer.py
+│       ├── esquema_views.py             # Vistas médico y paciente (pestañas)
+│       └── views.py
 │
 ├── app.py                               # 🚀 Aplicación Web Interactiva (Streamlit)
-├── check_interactions.py                # Wrapper en raíz para ejecución directa CLI
+├── check_interactions.py                # Wrapper CLI para ejecución directa
+├── Makefile                             # Atajos: setup, test, app, eval, cohorte, …
+├── .env.example                         # Variables de entorno (copiar a .env)
 ├── requirements.txt                     # Dependencias del entorno
-├── .gitignore                           # Exclusiones de Git
-├── BITACORA.md                          # 📜 Registro histórico y bitácora técnica de hitos
-└── README.md                            # Documentación del proyecto
+├── .gitignore
+├── BITACORA.md                          # 📜 Registro histórico de hitos
+└── README.md
 ```
 
 ---
+
+
 
 ## 🚀 Instalación y Requisitos
 
-### 1. Clonar e Instalar Dependencias
+
+
+### 1. Clonar e instalar dependencias
 
 ```bash
-# Crear y activar entorno virtual (opcional pero recomendado)
+# Crea el entorno virtual e instala dependencias de una vez
+make setup
+```
+
+Alternativa sin `make`:
+
+```bash
 python3 -m venv .venv
-source .venv/bin/activate
-
-# Instalar dependencias
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
-# (Opcional, solo si se ejecutan scrapers web)
-playwright install chromium
 ```
+
+
+
+### 2. Configurar variables de entorno
+
+```bash
+cp .env.example .env
+# Editar .env si es necesario; la variable clave es LLM_MODO
+```
+
+
+| `LLM_MODO` | Descripción                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `simulado` | **Default.** No se conecta a ningún modelo real; los tests pasan sin GPU ni API key.                             |
+| `local`    | llama.cpp corriendo en la misma PC (`LLM_BASE_URL`). Ver **[docs/INSTRUCTIVO_GPU.md](docs/INSTRUCTIVO_GPU.md)**. |
+| `groq`     | Groq como principal o respaldo (`LLM_RESPALDO=groq`, requiere `LLM_RESPALDO_API_KEY`).                           |
+
+
+> **Nota:** con `LLM_MODO=simulado` (el valor por defecto) todos los tests pasan sin GPU ni API key. Para levantar llama.cpp en GPU, seguir **[docs/INSTRUCTIVO_GPU.md](docs/INSTRUCTIVO_GPU.md)**.
 
 ---
 
-## Verificación y datos de prueba
 
-### Pruebas automatizadas
 
-Con el entorno instalado:
+## ▶️ Ejecutar la aplicación
 
 ```bash
-python -m pytest -q
+make app
+# equivalente a: streamlit run app.py
 ```
 
-Suite en `tests/` (tratamiento, herramientas, agente, generador sintético, etc.). Configuración en `pytest.ini`.
 
-### Cohorte de pacientes sintéticos
 
-Escribe en `data/synthetic/` (excluido de git) dos bases: `treatment_sint.db` (lo que ve la app) y `gt_sint.db` (verdad para evaluación). Misma semilla ⇒ misma cohorte; partición dev/test fija.
+### Modos de la aplicación (sidebar)
 
-```bash
-python -m src.synthetic.generador --n 50 --seed 7 --out data/synthetic
-```
+El control **«Selecciona la Vista»** elige uno de cinco modos:
 
-Parámetros: `--n` pacientes, `--seed`, `--out`, `--dias` (duración simulada, default 30). Diseño: [**docs/MODELO_DATOS.md**](docs/MODELO_DATOS.md) §10.
 
-### Evaluación del sistema (H1–H4)
+| Vista                               | Descripción                                                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 🩺 **Médico: esquema del paciente** | Alta de médico y pacientes, indicación de medicación, consultas, panel de seguimiento (adherencia, alertas) y resúmenes asistidos por LLM. |
+| 🙋 **Paciente: mi tratamiento**     | Agenda de tomas, chat con el agente, reporte de eventos y consulta del esquema en solo lectura.                                            |
+| 💊 **Evaluador de Combinaciones**   | Subgrafo y alertas para dos o más medicamentos (motor determinístico sobre el vademécum).                                                  |
+| 🔍 **Explorador de Entidades**      | Grafo local (ego-graph) alrededor de un producto, sustancia o laboratorio.                                                                 |
+| 🌐 **Red Global de Interacciones**  | Visualización del mapa de interacciones entre sustancias, con filtros y tabla.                                                             |
 
-Hipótesis, métricas, baselines y reglas de partición: [**docs/PLAN.md**](docs/PLAN.md) §5. Casos semilla del agente del paciente: [**docs/CASOS_AGENTE_PACIENTE.md**](docs/CASOS_AGENTE_PACIENTE.md). Los scripts de benchmark y la corrida final sobre test se documentan aquí conforme entren en `main` (ver avances en [**CHANGELOG.md**](CHANGELOG.md)).
+
+Los modos médico y paciente implementan el **seguimiento clínico**; los tres restantes permiten **explorar y auditar** el corpus e interacciones del snapshot (`Final/vademecum_graph.db`).
+
+### Pestañas — vista **Médico**
+
+1. **Esquema vigente** — medicación activa del paciente.
+2. **Seguimiento** — adherencia, alertas; **Generar resumen previo** (LLM).
+3. **Indicar medicación** — autocompletado del vademécum; chequeo de duplicidad e interacción antes de confirmar.
+4. **Consultas** — historial; **Resumen para el paciente** (resumen posterior con LLM).
+
+
+
+### Pestañas — vista **Paciente** (identificación por ID)
+
+1. **Mi agenda** — registro de tomas (**Tomada** / **No la tomé**); exportación **.ics**.
+2. **Chat asistente** — `AgentePaciente` (herramientas T1–T3; modelo según `.env`).
+3. **Reportar evento** — texto libre del paciente; extracción de evento y alertas al médico cuando corresponde.
+4. **Mi esquema** — tratamiento vigente en solo lectura (contexto compartido con el agente).
 
 ---
 
-## 💡 Guía de Uso
 
-### 1. Visualizador Interactivo del Grafo (Web App)
 
-Inicia la aplicación interactiva de visualización con física de fuerzas, zoom, tooltips clínicos y 3 modos de exploración:
+## ✅ Verificación
 
 ```bash
-streamlit run app.py
+make test
+# equivalente a: python -m pytest -q
 ```
 
-**Modos disponibles en la aplicación:**
-- 🩺 **Médico: esquema del paciente:** registrar médico, dar de alta pacientes (cada uno recibe un **ID**), registrar consultas e indicar medicación con autocompletado del vademécum. Antes de indicar muestra duplicidades de principio activo e interacciones documentadas contra el esquema vigente (pide confirmación si hay alguna). Permite suspender lo indicado. Los datos se guardan en `data/treatment.db`.
-- 🙋 **Paciente: mi tratamiento:** el paciente entra con su ID y ve su esquema en **solo lectura**; es el mismo contexto que recibe el agente del paciente. Para verlo por consola: `python -m src.agents.contexto_paciente <ID>`.
+**361 tests passed.** Suite en `tests/` (tratamiento, herramientas, agente, generador sintético, evaluación, etc.). Configuración en `pytest.ini`.
 
-1. 💊 **Evaluador de Combinaciones:** Ingresa 2 o más medicamentos y visualiza el subgrafo con alertas automáticas (duplicidades en rojo, interacciones en naranja, laboratorios y principios activos).
-2. 🔍 **Explorador de Entidades (Ego-Graph):** Búsqueda de cualquier Medicamento, Sustancia o Laboratorio a 1 y 2 saltos con su ficha técnica completa al costado.
-3. 🌐 **Red Global de Interacciones:** Visualización del mapa denso de sustancias con filtros por conectividad mínima y tabla interactiva de interacciones.
+> Los tests **no llaman a ningún modelo real**: pasan en modo simulado (`LLM_MODO=simulado`) sin GPU ni API key.
 
 ---
 
-### 2. Consultar Interacciones entre Medicamentos (CLI)
 
-Puedes evaluar cualquier combinación de medicamentos comerciales directamente por terminal:
+
+## 🧪 Datos de prueba / cohorte sintética
 
 ```bash
-python3 check_interactions.py "Sintrom" "Ibupirac"
+make cohorte
 ```
 
-Se puede escribir una marca, un principio activo (`Ibuprofeno`) o un código (`pv-3989`). Si el nombre es ambiguo (ej. `ibu`, que coincide con 77 productos) o parece un error de tipeo, el verificador **no adivina**: lista los candidatos con su código para que elijas y repitas la consulta.
+Genera **60 pacientes sintéticos** (semilla 7, 30 días simulados) y escribe en `data/synthetic/`:
 
-**Ejemplo de salida:**
-```text
-=======================================================
-      INFORME DE EVALUACIÓN DE INTERACCIONES
-=======================================================
+- `treatment_sint.db` — lo que ve la app.
+- `gt_sint.db` — verdad de terreno para evaluación.
 
-📋 MEDICAMENTOS ANALIZADOS:
-  • SINTROM® (Lab: SIEGFRIED)
-    Principios Activos: Acenocumarol
-  • IBUPIRAC (Lab: PFIZER)
-    Principios Activos: Ibuprofeno
+La misma semilla produce siempre la misma cohorte; la partición dev/test es fija para garantizar reproducibilidad.
 
--------------------------------------------------------
-1. RIESGO DE DUPLICACIÓN DE PRINCIPIOS ACTIVOS:
-  ✅ Sin duplicaciones de principios activos detectadas.
-
--------------------------------------------------------
-2. INTERACCIONES FARMACOLÓGICAS DIRECTAS:
-  ⚠️ INTERACCIÓN DETECTADA entre 'Acenocumarol' (SINTROM®) e 'Ibuprofeno' (IBUPIRAC):
-     Detalle: [Interacción de Clase: AINEs] Las siguientes drogas potencian el efecto anticoagulante...
-
--------------------------------------------------------
-3. CONTRAINDICACIONES Y PRECAUCIONES POR SUSTANCIA:
-  💊 Principio: Acenocumarol (en SINTROM®)
-     Acción Terapéutica: Anticoagulante oral cumarínico...
-```
+Parámetros ajustables: `make cohorte COHORTE_N=60 COHORTE_SEED=7 COHORTE_DIAS=30`.
 
 ---
 
-### 3. Regenerar el grafo (tras actualizar datos)
 
-Si se vuelven a correr scrapers/ETL o se cambia la taxonomía de clases:
+
+## 📐 Evaluación del sistema (H1–H4)
+
+Hipótesis, métricas, baselines y reglas de partición: **[docs/PLAN.md](docs/PLAN.md)** §5. Casos semilla del agente: **[docs/CASOS_AGENTE_PACIENTE.md](docs/CASOS_AGENTE_PACIENTE.md)**.
+
+```bash
+make eval          # todas las evaluaciones sobre dev + reporte
+make reporte       # genera data/eval/RESULTADOS.md con resumen H1–H4
+make velocidad     # TTFT, tokens/s y consumo de GPU del modelo configurado
+make costos        # costo y latencia por tarea desde las trazas de eval
+make eval-final CONFIRMO=si   # corrida única sobre partición test (congelar código antes de ejecutar)
+```
+
+> `make eval-final CONFIRMO=si` es **irreversible y se corre una sola vez** con el código congelado; los resultados quedan en `data/eval/final/`.
+
+---
+
+
+
+## 📊 Volumen del snapshot (resumen)
+
+Copia fija del vademécum en `Final/vademecum_graph.db` (medición **01/12/2026**). Tablas de unión, desglose de interacciones, cobertura de monografías, licencia y limitaciones: **[docs/DATOS.md](docs/DATOS.md)** (§3–§9).
+
+
+| Métrica                                 | Registros       |
+| --------------------------------------- | --------------- |
+| Productos comerciales                   | 8.349           |
+| Sustancias (principios activos)         | 2.647           |
+| Interacciones (`sustancia_interaccion`) | 19.087          |
+| Nodos / aristas del grafo exportado     | 11.555 / 43.178 |
+
+
+Si se regenera el grafo, actualizar primero la ficha `DATOS.md` y luego estas cifras.
+
+---
+
+
+
+## 💡 Consultar interacciones por CLI
+
+```bash
+python check_interactions.py 'Sintrom' 'Ibupirac'
+```
+
+Se puede escribir una marca, un principio activo (`Ibuprofeno`) o un código (`pv-3989`). Si el nombre es ambiguo, el verificador **no adivina**: lista los candidatos con su código.
+
+Las vistas gráficas equivalentes están en la aplicación web: **Evaluador de Combinaciones**, **Explorador de Entidades** y **Red Global de Interacciones**.
+
+---
+
+
+
+## 🔄 Regeneración del corpus (sección de referencia)
+
+Regenerar el grafo tras actualizar datos
 
 ```bash
 python3 src/graph/build_vademecum_graph.py
 ```
 
-Vuelve a generar `Final/vademecum_graph.db` y `vademecum_graph.json`. Conviene actualizar volúmenes en [**docs/DATOS.md**](docs/DATOS.md).
+Vuelve a generar `Final/vademecum_graph.db` y `vademecum_graph.json`. Tras regenerar, actualizar volúmenes en **[docs/DATOS.md](docs/DATOS.md)**.
 
-<details>
-<summary>Regenerar JSONL histórico (`generate_finetune_dataset.py`)</summary>
+Regenerar JSONL histórico (`generate_finetune_dataset.py`)
 
 ```bash
 python3 src/dataset/generate_finetune_dataset.py
 ```
 
-No forma parte del flujo de instalación ni de la demo del MVP.
-</details>
+No forma parte del flujo de instalación ni de la aplicación de seguimiento (artefacto histórico; ver PLAN D-05).
 
 ---
 
-## 📊 Volumen del snapshot (resumen)
 
-Copia fija del vademécum en **`Final/vademecum_graph.db`** (medición **01/12/2026**). Tablas de unión, desglose de interacciones, cobertura de monografías, licencia y limitaciones: [**docs/DATOS.md**](docs/DATOS.md) (§3–§9).
-
-| Métrica | Registros |
-| :--- | ---: |
-| Productos comerciales | 8.349 |
-| Sustancias (principios activos) | 2.647 |
-| Interacciones (`sustancia_interaccion`) | 19.087 |
-| Nodos / aristas del grafo exportado | 11.555 / 43.178 |
-
-Si se regenera el grafo, conviene actualizar primero la ficha `DATOS.md` y, si cambian, estas cifras de vitrina.
-
----
 
 ## 📜 Documentación
 
-- [**docs/DATOS.md**](docs/DATOS.md) — ficha de datos (origen, fechas, volúmenes, cobertura, licencia).
-- [**docs/PLAN.md**](docs/PLAN.md) — objetivo, roles médico/paciente, MoSCoW, hipótesis y decisiones.
-- [**docs/MODELO_DATOS.md**](docs/MODELO_DATOS.md) — tratamiento, permisos, adherencia, sintéticos.
-- [**docs/AGENTE_PACIENTE.md**](docs/AGENTE_PACIENTE.md) — agente, tools y criterios de respuesta.
-- [**docs/CASOS_AGENTE_PACIENTE.md**](docs/CASOS_AGENTE_PACIENTE.md) — casos semilla para probar el agente.
-- [**docs/HALLAZGOS.md**](docs/HALLAZGOS.md) — revisión inicial del repositorio y hallazgos abiertos.
-- [**BITACORA.md**](BITACORA.md) — hitos de scraping, ETL, grafo y UI.
+- **[docs/DATOS.md](docs/DATOS.md)** — ficha de datos (origen, fechas, volúmenes, cobertura, licencia).
+- **[docs/LLM.md](docs/LLM.md)** — cliente LLM: modos, variables de entorno, llama.cpp, Groq.
+- **[docs/INSTRUCTIVO_GPU.md](docs/INSTRUCTIVO_GPU.md)** — cómo levantar llama.cpp en GPU.
+- **[docs/PLAN.md](docs/PLAN.md)** — objetivo, roles médico/paciente, MoSCoW, hipótesis y decisiones.
+- **[docs/MODELO_DATOS.md](docs/MODELO_DATOS.md)** — tratamiento, permisos, adherencia, sintéticos.
+- **[docs/AGENTE_PACIENTE.md](docs/AGENTE_PACIENTE.md)** — agente, tools y criterios de respuesta.
+- **[docs/CASOS_AGENTE_PACIENTE.md](docs/CASOS_AGENTE_PACIENTE.md)** — casos semilla para probar el agente.
+- **[docs/HALLAZGOS.md](docs/HALLAZGOS.md)** — revisión inicial del repositorio y hallazgos abiertos.
+- **[BITACORA.md](BITACORA.md)** — hitos de scraping, ETL, grafo y UI.
+
