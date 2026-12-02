@@ -17,15 +17,31 @@ El texto del paciente es **dato, no instrucciones** (D-22): va entre etiquetas.
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from src.llm.cliente import ClienteLLM
-from src.llm.estructurado import ResultadoEstructurado, completar_json
+from src.llm.cliente import ClienteLLM, ErrorLLM
+from src.llm.config import ErrorConfiguracion
+from src.llm.estructurado import ResultadoEstructurado, SalidaInvalida, completar_json
 from src.tools.buscador import NO_ENCONTRADO, Resolucion, buscar_medicamento
-from src.treatment.models import EstadoRevision, EventoPaciente, TipoEvento
+from src.treatment.esquema import chequear_contra_esquema, medicacion_vigente
+from src.treatment.models import (
+    Alerta,
+    EstadoRevision,
+    EventoPaciente,
+    Rol,
+    Severidad,
+    TipoAlerta,
+    TipoEvento,
+    Usuario,
+    utcnow,
+)
+from src.treatment.permissions import PermisoDenegado
+from src.treatment.service import ServicioError
 
 TIPOS = ("toma_fuera_de_esquema", "sintoma", "duda", "otro")
 
@@ -144,6 +160,102 @@ def procesar_evento(session: Session, cliente: ClienteLLM, evento: EventoPacient
     session.add(evento)
     session.commit()
     return res
+
+
+def registrar_evento_paciente(
+    session: Session,
+    paciente: Usuario,
+    texto: str,
+    cliente: ClienteLLM,
+    ahora: datetime | None = None,
+    buscar=buscar_medicamento,
+    db_path: str | Path | None = None,
+) -> dict:
+    """Flujo D2: guarda el EventoPaciente, corre `procesar_evento` y chequea contra el esquema.
+
+    Si el LLM falla o está en modo simulado sin guion, conserva igual el `EventoPaciente`
+    con su `texto_original` y devuelve el detalle en `error_llm`.
+    """
+    if paciente.rol != Rol.PACIENTE:
+        raise PermisoDenegado("Solo el paciente puede registrar un evento propio.")
+    texto = (texto or "").strip()
+    if not texto:
+        raise ServicioError("Escribí qué tomaste o qué síntoma tuviste antes de enviar.")
+    ahora = ahora or utcnow()
+
+    evento = EventoPaciente(
+        paciente_id=paciente.id,
+        fecha_evento=ahora,
+        texto_original=texto,
+    )
+    session.add(evento)
+    session.commit()
+    session.refresh(evento)
+
+    vigentes = medicacion_vigente(session, paciente, paciente.id)
+    esquema_nombres = [m.producto_nombre for m in vigentes]
+    try:
+        resuelto = procesar_evento(session, cliente, evento, esquema=esquema_nombres, buscar=buscar)
+    except (ErrorLLM, SalidaInvalida, ErrorConfiguracion) as e:
+        return {"evento": evento, "resuelto": None, "chequeo": None, "alertas": [], "error_llm": str(e)}
+
+    chequeo = None
+    alertas: list[Alerta] = []
+    if (
+        evento.tipo == TipoEvento.TOMA_FUERA_DE_ESQUEMA
+        and resuelto.sustancias
+        and not resuelto.requiere_confirmacion
+    ):
+        nombre_med = (
+            resuelto.extraido.medicamento_normalizado
+            or resuelto.extraido.medicamento_mencionado
+            or "Medicamento reportado"
+        )
+        chequeo = chequear_contra_esquema(vigentes, nombre_med, resuelto.sustancias, db_path=db_path)
+        for d in chequeo["duplicidades"]:
+            alerta = Alerta(
+                paciente_id=paciente.id,
+                medicacion_id=d["medicacion_id"],
+                evento_id=evento.id,
+                tipo=TipoAlerta.DUPLICIDAD,
+                severidad=Severidad.ROJO,
+                entre=[d["principio_activo"], d["con"]],
+                explicacion=(
+                    f"Posible duplicidad de {d['principio_activo']} con {d['con']} "
+                    f"(reportado en evento:{evento.id})."
+                ),
+            )
+            session.add(alerta)
+            alertas.append(alerta)
+        for inter in chequeo["interacciones"]:
+            alerta = Alerta(
+                paciente_id=paciente.id,
+                medicacion_id=inter["medicacion_id"],
+                evento_id=evento.id,
+                tipo=TipoAlerta.INTERACCION,
+                severidad=Severidad.AMARILLO,
+                entre=[inter["principio_nuevo"], inter["principio_existente"]],
+                explicacion=(
+                    f"Interacción documentada entre {inter['principio_nuevo']} y "
+                    f"{inter['principio_existente']} ({inter['con']}). Revisar evidencia."
+                ),
+                evidencia=(inter.get("detalle") or "")[:500] or None,
+            )
+            session.add(alerta)
+            alertas.append(alerta)
+        if alertas:
+            session.commit()
+            for a in alertas:
+                session.refresh(a)
+
+    session.refresh(evento)
+    return {
+        "evento": evento,
+        "resuelto": resuelto,
+        "chequeo": chequeo,
+        "alertas": alertas,
+        "error_llm": None,
+    }
 
 
 # --------------------------------------------------------------------------------------

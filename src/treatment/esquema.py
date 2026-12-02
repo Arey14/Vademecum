@@ -10,13 +10,26 @@ tiene vigente (indicado por el médico o agregado por el paciente).
 """
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlmodel import Session, select
 
 from src.config import GRAPH_DB_PATH
-from src.treatment.models import EstadoMedicacion, Medicacion, Usuario
-from src.treatment.permissions import verificar_ver_paciente
+from src.treatment.adherence import clasificar_toma
+from src.treatment.models import (
+    Alerta,
+    EstadoMedicacion,
+    EstadoToma,
+    EventoPaciente,
+    Medicacion,
+    Rol,
+    TomaProgramada,
+    Usuario,
+    utcnow,
+)
+from src.treatment.permissions import PermisoDenegado, medico_vinculado, verificar_ver_paciente
+from src.treatment.service import NoEncontrado
 
 
 def medicacion_vigente(session: Session, actor: Usuario, paciente_id: int) -> list[Medicacion]:
@@ -108,3 +121,89 @@ def productos_con_principio(sustancia: str, limite: int = 50,
          "principios_activos": r[3].split(" + ") if r[3] else []}
         for r in filas
     ]
+
+
+def tomas_agenda(
+    session: Session,
+    actor: Usuario,
+    paciente_id: int,
+    ahora: datetime | None = None,
+    horas_atras: int = 24,
+    dias_adelante: int = 2,
+) -> list[dict]:
+    """Tomas programadas del paciente en la ventana [ahora - horas_atras, ahora + dias_adelante].
+
+    Solo lectura, con verificación de permisos (el paciente o un médico vinculado).
+    """
+    verificar_ver_paciente(session, actor, paciente_id)
+    ahora = ahora or utcnow()
+    desde = ahora - timedelta(hours=horas_atras)
+    hasta = ahora + timedelta(days=dias_adelante)
+    meds = {
+        m.id: m
+        for m in session.exec(select(Medicacion).where(Medicacion.paciente_id == paciente_id)).all()
+    }
+    if not meds:
+        return []
+    tomas = session.exec(
+        select(TomaProgramada)
+        .where(
+            TomaProgramada.medicacion_id.in_(list(meds)),
+            TomaProgramada.fecha_hora_prevista >= desde,
+            TomaProgramada.fecha_hora_prevista <= hasta,
+        )
+        .order_by(TomaProgramada.fecha_hora_prevista, TomaProgramada.id)
+    ).all()
+    salida = []
+    for t in tomas:
+        med = meds[t.medicacion_id]
+        salida.append({
+            "id": t.id,
+            "medicacion_id": t.medicacion_id,
+            "producto": med.producto_nombre,
+            "dosis": f"{med.dosis_cantidad:g} {med.dosis_unidad}",
+            "con_comida": med.con_comida.value,
+            "prevista": t.fecha_hora_prevista,
+            "estado": t.estado,
+            "clase": clasificar_toma(t, ahora),
+            "fecha_hora_real": t.fecha_hora_real,
+        })
+    return salida
+
+
+def eventos_recientes(
+    session: Session,
+    actor: Usuario,
+    paciente_id: int,
+    limite: int = 20,
+) -> list[EventoPaciente]:
+    """Últimos eventos reportados por el paciente (más recientes primero)."""
+    verificar_ver_paciente(session, actor, paciente_id)
+    return list(session.exec(
+        select(EventoPaciente)
+        .where(EventoPaciente.paciente_id == paciente_id)
+        .order_by(EventoPaciente.fecha_evento.desc(), EventoPaciente.id.desc())
+        .limit(limite)
+    ).all())
+
+
+def marcar_alerta_vista(
+    session: Session,
+    actor: Usuario,
+    alerta_id: int,
+    ahora: datetime | None = None,
+) -> Alerta:
+    """Marca una alerta como revisada por un médico vinculado al paciente."""
+    if actor.rol != Rol.MEDICO:
+        raise PermisoDenegado("Solo un médico puede marcar alertas como vistas.")
+    alerta = session.get(Alerta, alerta_id)
+    if alerta is None:
+        raise NoEncontrado(f"No existe la alerta {alerta_id}.")
+    if not medico_vinculado(session, actor.id, alerta.paciente_id):
+        raise PermisoDenegado("El médico no está vinculado a este paciente.")
+    alerta.visto_por_medico = True
+    alerta.fecha_visto = ahora or utcnow()
+    session.add(alerta)
+    session.commit()
+    session.refresh(alerta)
+    return alerta

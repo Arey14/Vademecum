@@ -156,6 +156,16 @@ def generar_resumen_previo(
     return resumen, digest
 
 
+def ultimo_resumen_previo(session: Session, actor: Usuario, paciente_id: int) -> Resumen | None:
+    """El último resumen previo a la consulta guardado para este paciente."""
+    verificar_ver_paciente(session, actor, paciente_id)
+    return session.exec(
+        select(Resumen).join(Consulta, Consulta.id == Resumen.consulta_id)
+        .where(Consulta.paciente_id == paciente_id, Resumen.tipo == TipoResumen.PREVIO_MEDICO)
+        .order_by(Resumen.creado_en.desc(), Resumen.id.desc())
+    ).first()
+
+
 # --------------------------------------------------------------------------------------
 # Baseline de H2: historial crudo, sin digest ni verificación
 # --------------------------------------------------------------------------------------

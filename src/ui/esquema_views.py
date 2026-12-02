@@ -1,13 +1,14 @@
-"""Vistas de Streamlit del tratamiento: formulario del médico y acceso del paciente por ID.
+"""Vistas de Streamlit del tratamiento: médico y paciente.
 
-- Médico: da de alta pacientes (cada uno recibe un ID), abre consultas e indica medicación
-  con el autocompletado del vademécum. Antes de indicar ve las duplicidades e
-  interacciones del producto contra el esquema vigente. Puede suspender lo que indicó.
-- Paciente: entra con su ID y ve su esquema en solo lectura; es exactamente lo que recibe
-  el agente del paciente (`src.agents.contexto_paciente.esquema_paciente`).
+- Médico: da de alta pacientes (cada uno recibe un ID), abre consultas, indica medicación
+  con autocompletado del vademécum (con chequeo previo de duplicidades e interacciones),
+  sigue adherencia/eventos/alertas y genera resúmenes previo (médico) y posterior (paciente).
+- Paciente: entra con su ID, tilda sus tomas en la agenda (C1), chatea con el asistente
+  (B6), reporta eventos en texto libre (D2), descarga su calendario `.ics` y consulta su
+  esquema en solo lectura (`src.agents.contexto_paciente.esquema_paciente`).
 
-Toda escritura pasa por el servicio (`src.treatment.service` / `pacientes`), que aplica
-los permisos. La UI no escribe en la base directamente.
+Toda escritura pasa por el servicio (`src.treatment.service` / `pacientes` / `esquema` /
+`seguimiento`), que aplica los permisos en código. La UI no escribe en la base directamente.
 """
 import json
 from datetime import datetime, time, timedelta
@@ -18,19 +19,35 @@ import streamlit as st
 from pydantic import ValidationError
 from sqlmodel import Session
 
+from src.agents.agente_paciente import AgentePaciente
 from src.agents.contexto_paciente import abrir_sesion_paciente, esquema_paciente
-from src.seguimiento.resumen_posterior import ultimo_resumen_posterior
+from src.agents.prospecto import LectorVademecum
+from src.llm.cliente import ErrorLLM, crear_cliente
+from src.llm.config import ErrorConfiguracion
+from src.llm.estructurado import SalidaInvalida
+from src.seguimiento.extractor import registrar_evento_paciente
+from src.seguimiento.resumen import generar_resumen_previo, ultimo_resumen_previo
+from src.seguimiento.resumen_posterior import generar_resumen_posterior, ultimo_resumen_posterior
 from src.tools.buscador import buscar_medicamento
 from src.treatment import pacientes as pac
 from src.treatment import service
+from src.treatment.adherence import CUMPLIDA, FUERA_DE_VENTANA, OMITIDA
 from src.treatment.calendario import ics_paciente
 from src.treatment.db import get_engine, init_db
-from src.treatment.esquema import chequear_contra_esquema, medicacion_vigente, productos_con_principio
-from src.treatment.models import ConComida, Origen, TipoPauta, Usuario
+from src.treatment.esquema import (
+    chequear_contra_esquema,
+    eventos_recientes,
+    marcar_alerta_vista,
+    medicacion_vigente,
+    productos_con_principio,
+    tomas_agenda,
+)
+from src.treatment.models import ConComida, EstadoToma, Origen, TipoPauta, Usuario, utcnow
 from src.treatment.permissions import PermisoDenegado
 from src.treatment.schedule import DEFAULT_TZ
 from src.treatment.schemas import MedicacionInput
 from src.treatment.service import ServicioError
+from src.treatment.snapshots import digest_periodo
 from src.treatment.vademecum import crear_resolver
 
 UNIDADES = ["comprimido", "cápsula", "ml", "gotas", "sobre", "aplicación", "puff", "UI", "mg"]
@@ -45,7 +62,25 @@ COMIDA = {
     "Con comida": ConComida.CON,
     "Sin comida (en ayunas)": ConComida.SIN,
 }
+VENTANAS_AGENDA = {
+    "Hoy y últimas 24 h": (24, 1),
+    "Últimas 24 h y próximos 3 días": (24, 3),
+    "Últimas 24 h y próximos 7 días": (24, 7),
+}
+SEVERIDAD_BADGE = {
+    "rojo": "🔴 Rojo",
+    "amarillo": "🟡 Amarillo",
+    "verde": "🟢 Verde",
+    "gris": "⚪ Gris",
+}
+TIPO_EVENTO_LABEL = {
+    "toma_fuera_de_esquema": "Toma fuera de esquema",
+    "sintoma": "Síntoma",
+    "duda": "Duda",
+    "otro": "Otro",
+}
 ERRORES_NEGOCIO = (ServicioError, PermisoDenegado)
+ERRORES_LLM = (ErrorConfiguracion, ErrorLLM, SalidaInvalida)
 
 
 @st.cache_resource
@@ -58,8 +93,17 @@ def _resolver():
     return crear_resolver()
 
 
+@st.cache_resource
+def _lector_vademecum():
+    return LectorVademecum()
+
+
 def _session() -> Session:
     return Session(_engine())
+
+
+def _cliente_llm():
+    return crear_cliente(_engine())
 
 
 def _mostrar_errores_validacion(e: ValidationError) -> None:
@@ -70,6 +114,20 @@ def _mostrar_errores_validacion(e: ValidationError) -> None:
 
 def _fmt(dt: datetime | None, zona: str) -> str:
     return dt.astimezone(ZoneInfo(zona)).strftime("%d/%m/%Y %H:%M") if dt else "—"
+
+
+def _pct(valor: float | None) -> str:
+    return "—" if valor is None else f"{round(valor * 100)} %"
+
+
+def _mostrar_error_llm(e: Exception, accion: str) -> None:
+    if isinstance(e, SalidaInvalida):
+        st.error(
+            f"No se pudo {accion}: el modelo no devolvió un formato válido. "
+            "Si estás en `LLM_MODO=simulado`, configurá `local` o `groq` en `.env`."
+        )
+    else:
+        st.error(f"No se pudo {accion}: {e}")
 
 
 # --------------------------------------------------------------------------- #
@@ -180,6 +238,171 @@ def _tab_esquema(medico: Usuario, paciente: Usuario) -> None:
             st.rerun()
 
 
+def _tab_seguimiento(medico: Usuario, paciente: Usuario) -> None:
+    """Panel del médico (C2): adherencia, eventos, alertas y resumen previo (M9/C3)."""
+    ahora = utcnow()
+    with _session() as s:
+        consultas = pac.consultas_de(s, medico, paciente.id)
+        ultimo_previo = ultimo_resumen_previo(s, medico, paciente.id)
+
+    opciones_periodo = ["Últimos 7 días", "Últimos 14 días", "Últimos 30 días"]
+    if consultas:
+        opciones_periodo.insert(0, "Desde última consulta")
+    periodo_sel = st.selectbox("Período de seguimiento", opciones_periodo, key=f"periodo_seg_{paciente.id}")
+
+    if periodo_sel == "Desde última consulta" and consultas:
+        desde = consultas[0].fecha
+    elif periodo_sel == "Últimos 7 días":
+        desde = ahora - timedelta(days=7)
+    elif periodo_sel == "Últimos 14 días":
+        desde = ahora - timedelta(days=14)
+    else:
+        desde = ahora - timedelta(days=30)
+
+    with _session() as s:
+        digest = digest_periodo(s, medico, paciente.id, desde, ahora, ahora=ahora)
+
+    st.caption(
+        f"Período analizado: **{digest['periodo']['desde'][:16].replace('T', ' ')}** "
+        f"→ **{digest['periodo']['hasta'][:16].replace('T', ' ')}**"
+    )
+
+    # 1. Adherencia global y patrones
+    adh = digest["adherencia"]
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Adherencia global", _pct(adh["adherencia"]),
+              help="Tomas cumplidas dentro de ±60 min sobre tomas vencidas (D-10).")
+    m2.metric("Cumplidas", adh["cumplidas"])
+    m3.metric("Fuera de ventana", adh["fuera_de_ventana"])
+    m4.metric("Omitidas", adh["omitidas"])
+    if adh["total"] == 0:
+        st.info(f"Todavía no hay tomas vencidas en este período (pendientes: {adh['pendientes']}).")
+    else:
+        st.caption(f"Total evaluadas: {adh['total']} · Pendientes aún no vencidas: {adh['pendientes']}")
+
+    patrones = []
+    if adh.get("peor_franja"):
+        patrones.append(f"peor franja horaria: **{adh['peor_franja']}**")
+    if adh.get("peor_dia"):
+        patrones.append(f"peor día: **{adh['peor_dia']}**")
+    if patrones:
+        st.warning("📉 Patrón detectado por código (≥ 3 tomas): " + " · ".join(patrones) + ".")
+
+    col_franja, col_med = st.columns(2)
+    with col_franja:
+        st.markdown("**Adherencia por franja horaria**")
+        if adh["por_franja"]:
+            st.dataframe(pd.DataFrame([{
+                "Franja": f,
+                "Adherencia": _pct(c["adherencia"]),
+                "Cumplidas": c["cumplidas"],
+                "Fuera vent.": c["fuera_de_ventana"],
+                "Omitidas": c["omitidas"],
+            } for f, c in adh["por_franja"].items()]), hide_index=True)
+        else:
+            st.caption("Sin datos por franja en este período.")
+    with col_med:
+        st.markdown("**Adherencia por medicamento**")
+        if adh["por_producto"]:
+            st.dataframe(pd.DataFrame([{
+                "Medicamento": p["producto"],
+                "Adherencia": _pct(p["adherencia"]),
+                "Cumplidas": p["cumplidas"],
+                "Fuera vent.": p["fuera_de_ventana"],
+                "Omitidas": p["omitidas"],
+            } for p in adh["por_producto"]]), hide_index=True)
+        else:
+            st.caption("Sin datos por medicamento en este período.")
+
+    if adh["por_dia_semana"]:
+        with st.expander("📅 Desglose por día de la semana"):
+            st.dataframe(pd.DataFrame([{
+                "Día": d,
+                "Adherencia": _pct(c["adherencia"]),
+                "Cumplidas": c["cumplidas"],
+                "Fuera vent.": c["fuera_de_ventana"],
+                "Omitidas": c["omitidas"],
+            } for d, c in adh["por_dia_semana"].items()]), hide_index=True)
+
+    # 2. Alertas del período
+    st.markdown("---")
+    st.markdown("**🚨 Alertas del período**")
+    alertas = digest["alertas"]
+    if not alertas:
+        st.caption("Sin alertas registradas en este período.")
+    else:
+        for a in alertas:
+            aid = int(a["id"].split(":")[1])
+            badge = SEVERIDAD_BADGE.get(a["severidad"], a["severidad"])
+            estado_txt = "revisada" if a["visto_por_medico"] else "sin revisar"
+            c_txt, c_btn = st.columns([5, 1])
+            c_txt.markdown(
+                f"{badge} · **{a['tipo']}** (`{a['id']}`, {estado_txt}) — "
+                f"{' ↔ '.join(a['entre'])}\n\n{a['explicacion']}"
+            )
+            if not a["visto_por_medico"]:
+                if c_btn.button("Marcar vista", key=f"alerta_vista_{aid}"):
+                    try:
+                        with _session() as s:
+                            marcar_alerta_vista(s, medico, aid)
+                    except ERRORES_NEGOCIO as e:
+                        st.error(str(e))
+                    else:
+                        st.session_state["flash"] = f"Alerta {a['id']} marcada como vista."
+                        st.rerun()
+
+    # 3. Eventos reportados por el paciente
+    st.markdown("---")
+    st.markdown("**🗣️ Eventos reportados por el paciente**")
+    eventos = digest["eventos"]
+    if not eventos:
+        st.caption("Sin eventos reportados en este período.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "ID": e["id"],
+            "Fecha": (e["fecha"] or "")[:16].replace("T", " "),
+            "Tipo": TIPO_EVENTO_LABEL.get(e["tipo"], e["tipo"]),
+            "Mensaje del paciente": e["texto"],
+            "Sustancias": ", ".join(e["sustancias"]) if e["sustancias"] else "—",
+            "Síntoma": e["sintoma"] or "—",
+            "Revisión": e["estado_revision"],
+        } for e in eventos]), hide_index=True)
+        if digest["eventos_no_listados"]:
+            st.caption(f"Se muestran los primeros {len(eventos)}; quedaron {digest['eventos_no_listados']} sin listar.")
+
+    # 4. Resumen previo a la consulta (LLM sobre digest verificado)
+    st.markdown("---")
+    st.markdown("**✨ Resumen previo a la consulta (LLM verificado)**")
+    if st.button("Generar resumen previo", type="primary", key=f"btn_resumen_previo_{paciente.id}"):
+        try:
+            with st.spinner("Generando resumen previo verificado..."):
+                with _session() as s:
+                    resumen, _ = generar_resumen_previo(
+                        s, _cliente_llm(), medico, paciente.id, desde=desde, hasta=ahora, ahora=ahora
+                    )
+        except ERRORES_NEGOCIO as e:
+            st.error(f"{e} Registrá primero una consulta en la pestaña 'Consultas'.")
+        except ERRORES_LLM as e:
+            _mostrar_error_llm(e, "generar el resumen previo")
+        else:
+            st.session_state["flash"] = f"Resumen previo generado (ID {resumen.id})."
+            st.rerun()
+
+    if ultimo_previo is not None:
+        with st.container(border=True):
+            st.markdown(
+                f"**Último resumen previo** ({_fmt(ultimo_previo.creado_en, paciente.zona_horaria)}) · "
+                f"período {_fmt(ultimo_previo.periodo_desde, paciente.zona_horaria)[:10]} → "
+                f"{_fmt(ultimo_previo.periodo_hasta, paciente.zona_horaria)[:10]}"
+            )
+            for linea in ultimo_previo.contenido.splitlines():
+                st.markdown(linea)
+            if ultimo_previo.hechos_fuente:
+                st.caption("Hechos citados verificados: " + ", ".join(ultimo_previo.hechos_fuente))
+    else:
+        st.caption("Todavía no se generó un resumen previo para este paciente.")
+
+
 def _tab_consultas(medico: Usuario, paciente: Usuario) -> None:
     zona = ZoneInfo(paciente.zona_horaria)
     with st.form("form_consulta", clear_on_submit=True):
@@ -202,11 +425,42 @@ def _tab_consultas(medico: Usuario, paciente: Usuario) -> None:
                 st.rerun()
     with _session() as s:
         consultas = pac.consultas_de(s, medico, paciente.id)
+        ultimo_post = ultimo_resumen_posterior(s, medico, paciente.id)
     if consultas:
         st.dataframe(pd.DataFrame([{
             "ID": c.id, "Fecha": _fmt(c.fecha, paciente.zona_horaria), "Diagnóstico": c.diagnostico or "",
             "Próxima": _fmt(c.proxima_consulta, paciente.zona_horaria), "Notas": c.notas or "",
         } for c in consultas]), hide_index=True)
+
+        st.markdown("---")
+        st.markdown("**📋 Resumen posterior para el paciente (C4)**")
+        c_sel, c_btn = st.columns([3, 1])
+        consulta_res = c_sel.selectbox(
+            "Consulta para resumir",
+            consultas,
+            key=f"consulta_resumen_{paciente.id}",
+            format_func=lambda c: f"Consulta {c.id} · {_fmt(c.fecha, paciente.zona_horaria)} · {c.diagnostico or 's/diagnóstico'}",
+        )
+        c_btn.write("")
+        if c_btn.button("Resumen para el paciente", type="primary", key=f"btn_resumen_post_{paciente.id}"):
+            try:
+                with st.spinner("Generando resumen posterior para el paciente..."):
+                    with _session() as s:
+                        res, _ = generar_resumen_posterior(s, _cliente_llm(), medico, consulta_res.id)
+            except ERRORES_NEGOCIO as e:
+                st.error(str(e))
+            except ERRORES_LLM as e:
+                _mostrar_error_llm(e, "generar el resumen para el paciente")
+            else:
+                st.session_state["flash"] = f"Resumen posterior generado (ID {res.id}). Ya es visible para el paciente."
+                st.rerun()
+
+        if ultimo_post is not None:
+            with st.container(border=True):
+                st.markdown(f"**Último resumen enviado al paciente** ({_fmt(ultimo_post.creado_en, paciente.zona_horaria)})")
+                for linea in ultimo_post.contenido.splitlines():
+                    st.markdown(linea)
+                st.caption("El paciente ve este mismo texto en su vista 'Paciente: mi tratamiento'.")
 
 
 def _candidatos(texto: str) -> tuple[list[dict], str]:
@@ -228,8 +482,8 @@ def _candidatos(texto: str) -> tuple[list[dict], str]:
     return productos, res.mensaje
 
 
-def _mostrar_chequeo(chequeo: dict) -> bool:
-    """Muestra el chequeo; devuelve True si hay algo que el médico tiene que confirmar."""
+def _mostrar_chequeo(chequeo: dict, para_paciente: bool = False) -> bool:
+    """Muestra el chequeo; devuelve True si hay algo que requiere atención/confirmación."""
     for a in chequeo["avisos"]:
         st.warning(f"⚠️ {a}")
     for d in chequeo["duplicidades"]:
@@ -237,14 +491,23 @@ def _mostrar_chequeo(chequeo: dict) -> bool:
                  f"{d['con']} (med:{d['medicacion_id']}).")
     for i in chequeo["interacciones"]:
         st.warning(f"⚡ **Interacción documentada:** {i['principio_nuevo']} ↔ {i['principio_existente']} "
-                   f"({i['con']})\n\n{i['detalle']}")
+                   f"({i['con']})" + ("" if para_paciente else f"\n\n{i['detalle']}"))
     if chequeo["sin_informacion"]:
         st.info("⚪ Sin información de interacciones en el vademécum para: "
                 + ", ".join(chequeo["sin_informacion"]) + ". Que no aparezcan interacciones no implica que no existan.")
     hay = bool(chequeo["duplicidades"] or chequeo["interacciones"] or chequeo["avisos"])
     if not hay and not chequeo["sin_informacion"]:
-        st.success("✅ Sin duplicidades ni interacciones documentadas con el esquema vigente.")
-    st.caption("Las interacciones todavía no tienen severidad (H-07): revisar la evidencia.")
+        if para_paciente:
+            st.info(
+                "ℹ️ No se encontraron duplicidades ni interacciones registradas en la base con tu esquema vigente. "
+                "Esto no significa que sea seguro tomarlo sin consultar: hablalo con tu médico o en la farmacia."
+            )
+        else:
+            st.success("✅ Sin duplicidades ni interacciones documentadas con el esquema vigente.")
+    elif para_paciente:
+        st.caption("Consultá siempre con tu médico antes de tomar o repetir esta medicación.")
+    if not para_paciente:
+        st.caption("Las interacciones todavía no tienen severidad (H-07): revisar la evidencia.")
     return hay
 
 
@@ -354,9 +617,16 @@ def render_medico_view() -> None:
         return
     if st.session_state.get("flash"):
         st.success(st.session_state.pop("flash"))
-    tab_esq, tab_ind, tab_cons = st.tabs(["📋 Esquema vigente", "💊 Indicar medicación", "🗓️ Consultas"])
+    tab_esq, tab_seg, tab_ind, tab_cons = st.tabs([
+        "📋 Esquema vigente",
+        "📊 Seguimiento",
+        "💊 Indicar medicación",
+        "🗓️ Consultas",
+    ])
     with tab_esq:
         _tab_esquema(medico, paciente)
+    with tab_seg:
+        _tab_seguimiento(medico, paciente)
     with tab_ind:
         _tab_indicar(medico, paciente)
     with tab_cons:
@@ -366,6 +636,287 @@ def render_medico_view() -> None:
 # --------------------------------------------------------------------------- #
 # Paciente
 # --------------------------------------------------------------------------- #
+def _badge_toma(toma: dict, zona: ZoneInfo) -> str:
+    estado = toma["estado"]
+    clase = toma["clase"]
+    if estado == EstadoToma.TOMADA:
+        hora_real = toma["fecha_hora_real"].astimezone(zona).strftime("%H:%M") if toma["fecha_hora_real"] else ""
+        if clase == CUMPLIDA:
+            return f"✅ Tomada ({hora_real})"
+        if clase == FUERA_DE_VENTANA:
+            return f"⏱️ Tomada fuera de horario ({hora_real})"
+        return f"✅ Tomada ({hora_real})"
+    if estado == EstadoToma.OMITIDA:
+        return "❌ Omitida"
+    if clase == OMITIDA:
+        return "⏰ Sin registrar (vencida)"
+    return "🕒 Pendiente"
+
+
+def _tab_agenda_paciente(yo: Usuario, esquema: dict, ics: str) -> None:
+    """Agenda del paciente con ☑ (C1) y exportación `.ics` (C5)."""
+    zona = ZoneInfo(yo.zona_horaria)
+    ventana_lbl = st.selectbox("Mostrar tomas", list(VENTANAS_AGENDA), key=f"agenda_win_{yo.id}")
+    horas_atras, dias_adelante = VENTANAS_AGENDA[ventana_lbl]
+
+    with _session() as s:
+        tomas = tomas_agenda(s, yo, yo.id, horas_atras=horas_atras, dias_adelante=dias_adelante)
+
+    if not tomas:
+        st.info("No hay tomas programadas en esta ventana.")
+    else:
+        por_dia: dict[str, list[dict]] = {}
+        for t in tomas:
+            dia = t["prevista"].astimezone(zona).strftime("%d/%m/%Y")
+            por_dia.setdefault(dia, []).append(t)
+
+        for dia, items in por_dia.items():
+            st.markdown(f"**📆 {dia}**")
+            for t in items:
+                hora = t["prevista"].astimezone(zona).strftime("%H:%M")
+                comida = f" · comida: {t['con_comida']}" if t["con_comida"] != ConComida.NO_INDICADO.value else ""
+                with st.container(border=True):
+                    c_info, c_ok, c_om = st.columns([4, 1, 1])
+                    c_info.markdown(
+                        f"**{hora}** — **{t['producto']}** ({t['dosis']}{comida})  \n"
+                        f"{_badge_toma(t, zona)}"
+                    )
+                    if c_ok.button(
+                        "☑️ Tomada",
+                        key=f"toma_ok_{t['id']}",
+                        disabled=(t["estado"] == EstadoToma.TOMADA),
+                        use_container_width=True,
+                    ):
+                        try:
+                            with _session() as s:
+                                service.registrar_toma(s, yo, t["id"], EstadoToma.TOMADA)
+                        except ERRORES_NEGOCIO as e:
+                            st.error(str(e))
+                        else:
+                            st.session_state["flash_paciente"] = f"Toma de {t['producto']} ({hora}) marcada como tomada."
+                            st.rerun()
+                    if c_om.button(
+                        "✖️ No la tomé",
+                        key=f"toma_om_{t['id']}",
+                        disabled=(t["estado"] == EstadoToma.OMITIDA),
+                        use_container_width=True,
+                    ):
+                        try:
+                            with _session() as s:
+                                service.registrar_toma(s, yo, t["id"], EstadoToma.OMITIDA)
+                        except ERRORES_NEGOCIO as e:
+                            st.error(str(e))
+                        else:
+                            st.session_state["flash_paciente"] = f"Toma de {t['producto']} ({hora}) marcada como omitida."
+                            st.rerun()
+
+    a_demanda = [m["producto"] for m in esquema["medicacion_vigente"] if str(m["pauta"]).startswith("a demanda")]
+    if a_demanda:
+        st.caption("Medicación a demanda (sin horarios fijos): " + ", ".join(a_demanda) + ".")
+
+    if esquema["proxima_consulta"]:
+        st.markdown(f"🗓️ Próxima consulta: **{esquema['proxima_consulta'][:16].replace('T', ' ')}**")
+
+    if "BEGIN:VEVENT" in ics:
+        st.download_button(
+            "📅 Agregar mis tomas de los próximos 7 días y la consulta a mi calendario (.ics)",
+            data=ics.encode("utf-8"),
+            file_name="medicamentia.ics",
+            mime="text/calendar",
+        )
+        st.caption("Se abre con Google Calendar, el calendario del celular u Outlook, y te avisa a la hora "
+                   "de cada toma. Si cambia tu medicación, volvé a descargarlo.")
+
+
+def _estado_chat(paciente_id: int) -> dict:
+    """Historial del chat en memoria de la sesión Streamlit, aislado por `paciente_id`."""
+    chats = st.session_state.setdefault("chats_paciente", {})
+    return chats.setdefault(paciente_id, {"visible": [], "mensajes": None, "turnos": 0})
+
+
+def _tab_chat_paciente(yo: Usuario) -> None:
+    """Chat del paciente conectado a `AgentePaciente` (B6)."""
+    try:
+        cliente_info = _cliente_llm()
+        etiqueta = f"{cliente_info.principal.nombre}:{cliente_info.principal.modelo}"
+        if cliente_info.respaldo:
+            etiqueta += f" (respaldo: {cliente_info.respaldo.nombre}:{cliente_info.respaldo.modelo})"
+    except ErrorConfiguracion as e:
+        st.error(f"Error de configuración del LLM: {e}")
+        st.caption("Revisá `.env` (ver `.env.example` y `docs/LLM.md`).")
+        return
+
+    c_info, c_reset = st.columns([4, 1])
+    c_info.caption(f"Modelo activo: `{etiqueta}` · Las tomas se registran en la pestaña **Mi agenda**.")
+    if c_reset.button("🔄 Nueva conversación", key=f"chat_reset_{yo.id}"):
+        st.session_state.get("chats_paciente", {}).pop(yo.id, None)
+        st.rerun()
+
+    if cliente_info.principal.nombre == "simulado":
+        st.info(
+            "El asistente está en **modo simulado** (`LLM_MODO=simulado`). "
+            "Para chatear con un modelo real, configurá `local` (3090) o `groq` en `.env`."
+        )
+
+    estado = _estado_chat(yo.id)
+    if not estado["visible"]:
+        st.caption(
+            "Podés preguntar sobre los medicamentos de tu esquema (para qué sirven, cómo tomarlos, "
+            "efectos adversos) o consultar si algún medicamento fuera de tu esquema tiene interacciones registradas."
+        )
+
+    for item in estado["visible"]:
+        with st.chat_message(item["role"]):
+            st.markdown(item["texto"])
+            if item["role"] == "assistant" and item.get("meta"):
+                meta = item["meta"]
+                with st.expander("🔧 Detalle técnico (herramientas y tokens)"):
+                    st.caption(
+                        f"corte: `{meta['corte']}` · llamadas LLM: {meta['llamadas_llm']} · "
+                        f"tokens: {meta['tokens_in']} in / {meta['tokens_out']} out · "
+                        f"latencia: {meta['latencia_ms']} ms"
+                        + (" · usó respaldo" if meta["uso_respaldo"] else "")
+                    )
+                    if meta["herramientas"]:
+                        for h in meta["herramientas"]:
+                            st.code(
+                                f"{h['nombre']}({json.dumps(h['argumentos'], ensure_ascii=False)}) "
+                                f"[ok={h['ok']}]\n→ {json.dumps(h['resultado'], ensure_ascii=False)[:400]}",
+                                language="text",
+                            )
+                    else:
+                        st.caption("No usó herramientas en este turno.")
+
+    prompt = st.chat_input(
+        "Preguntá sobre tus medicamentos...",
+        key=f"chat_input_{yo.id}",
+    )
+    if prompt:
+        with st.spinner("Consultando el vademécum y tu esquema..."):
+            with _session() as s:
+                agente = AgentePaciente.abrir(s, yo.id, _cliente_llm(), lector=_lector_vademecum())
+                if estado["mensajes"] is not None:
+                    agente.mensajes = list(estado["mensajes"])
+                    agente.turnos = estado["turnos"]
+                turno = agente.responder(prompt)
+                estado["mensajes"] = list(agente.mensajes)
+                estado["turnos"] = agente.turnos
+
+        estado["visible"].append({"role": "user", "texto": prompt})
+        estado["visible"].append({
+            "role": "assistant",
+            "texto": turno.texto,
+            "meta": {
+                "corte": turno.corte,
+                "llamadas_llm": turno.llamadas_llm,
+                "tokens_in": turno.tokens_in,
+                "tokens_out": turno.tokens_out,
+                "latencia_ms": turno.latencia_ms,
+                "uso_respaldo": turno.uso_respaldo,
+                "herramientas": [
+                    {"nombre": h.nombre, "argumentos": h.argumentos, "resultado": h.resultado, "ok": h.ok}
+                    for h in turno.herramientas
+                ],
+            },
+        })
+        st.rerun()
+
+
+def _tab_eventos_paciente(yo: Usuario) -> None:
+    """Reporte de eventos en texto libre (D2): guardar → extraer → chequear esquema → alerta."""
+    st.markdown("Contale al sistema si tomaste algún medicamento fuera de tu esquema o si tuviste algún síntoma.")
+    with st.form(f"form_evento_pac_{yo.id}", clear_on_submit=True):
+        texto = st.text_area(
+            "¿Qué pasó?",
+            height=90,
+            placeholder="ej. me tomé un ibupirac ayer porque me dolía la cabeza",
+        )
+        enviar = st.form_submit_button("Registrar y analizar", type="primary")
+
+    if enviar:
+        try:
+            with st.spinner("Analizando mensaje y chequeando contra tu esquema..."):
+                with _session() as s:
+                    res = registrar_evento_paciente(s, yo, texto, _cliente_llm())
+        except ERRORES_NEGOCIO as e:
+            st.error(str(e))
+        else:
+            st.session_state[f"ultimo_evento_res_{yo.id}"] = {
+                "evento_id": res["evento"].id,
+                "tipo": res["evento"].tipo.value,
+                "resuelto": res["resuelto"].to_dict() if res["resuelto"] else None,
+                "chequeo": res["chequeo"],
+                "n_alertas": len(res["alertas"]),
+                "error_llm": res["error_llm"],
+            }
+            st.rerun()
+
+    ultimo = st.session_state.get(f"ultimo_evento_res_{yo.id}")
+    if ultimo:
+        if ultimo["error_llm"]:
+            st.warning(
+                f"Tu mensaje quedó guardado (evento:{ultimo['evento_id']}), pero no se pudo analizar "
+                f"automáticamente con el LLM ({ultimo['error_llm']}). Tu médico igual lo verá en el seguimiento."
+            )
+        else:
+            r = ultimo["resuelto"]
+            ext = r["extraido"]
+            st.success(
+                f"Evento registrado (`evento:{ultimo['evento_id']}`): "
+                f"**{TIPO_EVENTO_LABEL.get(ultimo['tipo'], ultimo['tipo'])}**"
+                + (f" · medicamento: **{ext['medicamento_normalizado'] or ext['medicamento_mencionado']}**"
+                   if (ext["medicamento_normalizado"] or ext["medicamento_mencionado"]) else "")
+                + (f" · síntoma: **{ext['sintoma']}**" if ext["sintoma"] else "")
+            )
+            if r["requiere_confirmacion"]:
+                st.warning(
+                    "⚠️ El nombre del medicamento no se pudo resolver con certeza en el vademécum "
+                    "(queda marcado para confirmar con tu médico)."
+                )
+            elif ultimo["chequeo"] is not None:
+                _mostrar_chequeo(ultimo["chequeo"], para_paciente=True)
+                if ultimo["n_alertas"]:
+                    st.info(f"Se registraron {ultimo['n_alertas']} alerta(s) visibles para tu médico.")
+
+    st.markdown("---")
+    st.markdown("**Tus eventos registrados**")
+    with _session() as s:
+        evs = eventos_recientes(s, yo, yo.id, limite=20)
+    if not evs:
+        st.caption("Todavía no registraste eventos.")
+    else:
+        st.dataframe(pd.DataFrame([{
+            "ID": f"evento:{e.id}",
+            "Fecha": _fmt(e.fecha_evento, yo.zona_horaria),
+            "Tipo": TIPO_EVENTO_LABEL.get(e.tipo.value, e.tipo.value),
+            "Mensaje": e.texto_original,
+            "Sustancias": ", ".join((e.extraccion or {}).get("sustancias") or []) or "—",
+            "Revisión": e.estado_revision.value,
+        } for e in evs]), hide_index=True)
+
+
+def _tab_esquema_paciente(esquema: dict) -> None:
+    st.caption("Tu medicación la indica tu médico. Desde acá no se puede modificar.")
+    if not esquema["medicacion_vigente"]:
+        st.info("Todavía no tenés medicación cargada.")
+    for m in esquema["medicacion_vigente"]:
+        with st.container(border=True):
+            st.markdown(f"**{m['producto']}** · {' + '.join(m['principios_activos'])}")
+            st.markdown(f"{m['dosis']} — {m['pauta']} — comida: {m['con_comida']}"
+                        + (f" — hasta {m['hasta'][:10]}" if m["hasta"] else ""))
+            if m["indicaciones_del_medico"]:
+                st.markdown(f"📝 {m['indicaciones_del_medico']}")
+    if esquema["proximas_tomas"]:
+        st.markdown("**Próximas tomas**")
+        st.table(pd.DataFrame([{"Cuándo": t["cuando"][:16].replace("T", " "), "Medicamento": t["medicamento"]}
+                               for t in esquema["proximas_tomas"]]))
+    if esquema["proxima_consulta"]:
+        st.markdown(f"🗓️ Próxima consulta: **{esquema['proxima_consulta'][:16].replace('T', ' ')}**")
+
+    with st.expander("🔎 Contexto que recibe el agente del paciente (JSON)"):
+        st.code(json.dumps(esquema, ensure_ascii=False, indent=2), language="json")
+
+
 def render_paciente_view() -> None:
     st.markdown("### 🙋 Mi tratamiento — paciente")
     sesion = st.session_state.get("sesion_paciente")
@@ -384,8 +935,12 @@ def render_paciente_view() -> None:
     c1, c2 = st.columns([4, 1])
     c1.markdown(f"Hola, **{sesion.nombre}** (ID {sesion.paciente_id})")
     if c2.button("Salir"):
+        st.session_state.get("chats_paciente", {}).pop(sesion.paciente_id, None)
         del st.session_state["sesion_paciente"]
         st.rerun()
+
+    if st.session_state.get("flash_paciente"):
+        st.success(st.session_state.pop("flash_paciente"))
 
     with _session() as s:
         esquema = esquema_paciente(s, sesion)
@@ -400,28 +955,17 @@ def render_paciente_view() -> None:
                 st.markdown(linea)
             st.caption("Resumen escrito por el asistente a partir de lo que cargó tu médico.")
 
-    st.caption("Tu medicación la indica tu médico. Desde acá no se puede modificar.")
-    if not esquema["medicacion_vigente"]:
-        st.info("Todavía no tenés medicación cargada.")
-    for m in esquema["medicacion_vigente"]:
-        with st.container(border=True):
-            st.markdown(f"**{m['producto']}** · {' + '.join(m['principios_activos'])}")
-            st.markdown(f"{m['dosis']} — {m['pauta']} — comida: {m['con_comida']}"
-                        + (f" — hasta {m['hasta'][:10]}" if m["hasta"] else ""))
-            if m["indicaciones_del_medico"]:
-                st.markdown(f"📝 {m['indicaciones_del_medico']}")
-    if esquema["proximas_tomas"]:
-        st.markdown("**Próximas tomas**")
-        st.table(pd.DataFrame([{"Cuándo": t["cuando"][:16].replace("T", " "), "Medicamento": t["medicamento"]}
-                               for t in esquema["proximas_tomas"]]))
-    if esquema["proxima_consulta"]:
-        st.markdown(f"🗓️ Próxima consulta: **{esquema['proxima_consulta'][:16].replace('T', ' ')}**")
-    if "BEGIN:VEVENT" in ics:
-        st.download_button("📅 Agregar mis tomas de los próximos 7 días y la consulta a mi calendario (.ics)",
-                           data=ics.encode("utf-8"), file_name="medicamentia.ics", mime="text/calendar")
-        st.caption("Se abre con Google Calendar, el calendario del celular u Outlook, y te avisa a la hora "
-                   "de cada toma. Si cambia tu medicación, volvé a descargarlo.")
-
-    with st.expander("🔎 Contexto que recibe el agente del paciente (JSON)"):
-        st.code(json.dumps(esquema, ensure_ascii=False, indent=2), language="json")
-    st.info("💬 El chat con el asistente se habilita en el próximo paso.")
+    tab_agenda, tab_chat, tab_evento, tab_esq = st.tabs([
+        "📅 Mi agenda",
+        "💬 Chat asistente",
+        "📝 Reportar evento",
+        "💊 Mi esquema",
+    ])
+    with tab_agenda:
+        _tab_agenda_paciente(yo, esquema, ics)
+    with tab_chat:
+        _tab_chat_paciente(yo)
+    with tab_evento:
+        _tab_eventos_paciente(yo)
+    with tab_esq:
+        _tab_esquema_paciente(esquema)

@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 ## [Sin publicar]
 
 ### Agregado
+- **Interfaz de paciente y panel de seguimiento del médico (P4: B6, C1, C2, D2).**
+  - **Agenda del paciente (`C1`):** `tomas_agenda` en `src/treatment/esquema.py` y pestaña "📅 Mi agenda" en `src/ui/esquema_views.py` con botones `☑️ Tomada` / `✖️ No la tomé` (`service.registrar_toma`), filtro de ventana, estado de cada toma y descarga `.ics`.
+  - **Chat del paciente (`B6`):** pestaña "💬 Chat asistente" conectada a `AgentePaciente` (con sesión de BD fresca por turno, historial aislado por `paciente_id`, botón "Nueva conversación" y detalle técnico colapsable de herramientas, tokens y latencia).
+  - **Reporte de eventos (`D2`):** `registrar_evento_paciente` en `src/seguimiento/extractor.py` y pestaña "📝 Reportar evento": guarda `EventoPaciente`, ejecuta `procesar_evento`, chequea duplicidades e interacciones contra el esquema vigente cuando el medicamento queda confirmado (D-18) y registra alertas visibles para el médico.
+  - **Panel del médico (`C2`):** nueva pestaña "📊 Seguimiento" sobre `digest_periodo` (adherencia global, por franja, por medicamento y por día, alertas con botón "Marcar vista" vía `marcar_alerta_vista`, eventos reportados y botón **"Generar resumen previo"** con persistencia de `ultimo_resumen_previo`), más botón **"Resumen para el paciente"** en la pestaña "🗓️ Consultas" (`generar_resumen_posterior`).
+  - 7 tests nuevos (`tests/ui/test_esquema_views.py`, incluye pruebas end-to-end con `streamlit.testing`; 361 en total).
+  - — Manuel Correa Freisztav, 02/12/2026
 - **Herramientas para las corridas de P1 (A5, E5, E6).**
   - Las evaluaciones registran cada llamada al modelo en `data/eval/trazas.db`.
   - `src/evaluacion/velocidad.py` (`make velocidad`): mide con streaming el tiempo hasta el primer token, el total y los tokens/s, toma los `timings` de llama-server y la potencia y VRAM con `nvidia-smi`, y sugiere el valor de `LLM_WATTS`.

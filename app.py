@@ -10,7 +10,7 @@ from src.ui.esquema_views import render_medico_view, render_paciente_view
 
 # Page configuration
 st.set_page_config(
-    page_title="Vademecum Knowledge Graph Explorer",
+    page_title="MedicamentIA · Vademecum & Seguimiento",
     page_icon="💊",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -53,8 +53,8 @@ st.markdown("""
 def main():
     # Sidebar
     with st.sidebar:
-        st.markdown("## 💊 **Vademecum Graph**")
-        st.markdown("Explorador interactivo del Grafo de Conocimiento Farmacológico y Evaluador Clínico.")
+        st.markdown("## 💊 **MedicamentIA**")
+        st.markdown("Seguimiento farmacológico médico ↔ paciente sobre el vademécum argentino y grafo de interacciones.")
         st.markdown("---")
         
         mode = st.radio(
@@ -116,8 +116,8 @@ def main():
         """)
         
     # Main Header
-    st.markdown('<div class="main-header">💊 Vademecum Knowledge Graph & Interaction Explorer</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Fuente determinística de verdad sobre medicamentos, principios activos, contraindicaciones e interacciones clínicas.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="main-header">💊 MedicamentIA · Vademecum & Seguimiento Clínico</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Grafo farmacológico determinístico, seguimiento de tratamientos y asistente con herramientas verificadas.</div>', unsafe_allow_html=True)
     
     # Render view
     if mode == "🩺 Médico: esquema del paciente":
