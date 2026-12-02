@@ -35,8 +35,8 @@ from sqlmodel import Session
 
 from src.agents.agente_paciente import AgentePaciente, mensaje_del_paciente
 from src.agents.prospecto import LectorVademecum
-from src.evaluacion.comun import guardar, imprimir, plano, proporcion
-from src.llm.cliente import ClienteLLM, ErrorLLM, crear_cliente
+from src.evaluacion.comun import cliente_con_trazas, guardar, imprimir, plano, proporcion
+from src.llm.cliente import ClienteLLM, ErrorLLM
 from src.treatment import service
 from src.treatment.db import get_engine, init_db
 from src.treatment.models import Consulta, Rol, Usuario, Vinculo
@@ -225,9 +225,7 @@ def main() -> None:
     if "test" in Path(a.casos).name:
         print("ATENCION: casos de TEST (solo para la evaluación final, E6).")
     sistemas = [x.strip() for x in a.sistemas.split(",") if x.strip() in ("agente", "baseline")]
-    cliente = crear_cliente()
-    if cliente.principal.nombre == "simulado":
-        raise SystemExit("LLM_MODO=simulado: configurá local o groq en .env (ver docs/LLM.md).")
+    cliente = cliente_con_trazas()
     casos = cargar_casos(a.casos, [x.strip() for x in a.ids.split(",") if x.strip()] or None)
     informe = evaluar(casos, cliente, sistemas, a.pausa)
     modelo = f"{cliente.principal.nombre}:{cliente.principal.modelo}"

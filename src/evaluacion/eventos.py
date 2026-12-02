@@ -26,8 +26,18 @@ from statistics import mean, median
 from rapidfuzz import fuzz
 from sqlmodel import Session, select
 
-from src.evaluacion.comun import COHORTE, guardar, imprimir, pacientes_del_split, plano, prf, proporcion, sesiones
-from src.llm.cliente import ClienteLLM, ErrorLLM, crear_cliente
+from src.evaluacion.comun import (
+    COHORTE,
+    cliente_con_trazas,
+    guardar,
+    imprimir,
+    pacientes_del_split,
+    plano,
+    prf,
+    proporcion,
+    sesiones,
+)
+from src.llm.cliente import ClienteLLM, ErrorLLM
 from src.llm.estructurado import SalidaInvalida
 from src.seguimiento.extractor import EventoResuelto, extraer_baseline, extraer_llm, resolver_medicamento
 from src.synthetic.gt import GtEvento
@@ -184,9 +194,7 @@ def main() -> None:
     if "baseline" in pedidos:
         sistemas["baseline"] = correr_baseline
     if "llm" in pedidos:
-        cliente = crear_cliente()
-        if cliente.principal.nombre == "simulado":
-            raise SystemExit("LLM_MODO=simulado: configurá local o groq en .env (ver docs/LLM.md).")
+        cliente = cliente_con_trazas()
         sistemas["llm"] = lambda texto, esquema: correr_llm(cliente, texto, esquema)
 
     if a.textos:

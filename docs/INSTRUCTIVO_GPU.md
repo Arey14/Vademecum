@@ -174,6 +174,8 @@ Para cada candidato, con 3 o 4 consultas de prueba:
 
 Poner en `LLM_WATTS` el consumo de la GPU mientras responde, más ~100 W del resto de la PC.
 
+**Atajo (A5):** `make velocidad` mide todo esto solo, con el modelo de `LLM_MODO`. Manda tres pedidos fijos (una pregunta corta, el prompt del extractor y el prompt largo del agente) con streaming. Mide el tiempo hasta el primer token, el total y los tokens/s, y lee los `timings` de `llama-server` y la potencia y VRAM con `nvidia-smi`. Al final sugiere el valor de `LLM_WATTS`. Correlo una vez por candidato. Con `make velocidad MODO=groq` medís el mismo modelo en Groq, para comparar local contra API (H4); eso necesita `GROQ_API_KEY` en el `.env`.
+
 **Elegir el modelo (A4)** cuando estén el loop del agente (B1) y el script de casos (B5): correr los casos de desarrollo con cada candidato. Quien lleve los criterios de los casos (P2 en PENDIENTES_MVP.md) los revisa: que no mencione dosis, que llame a la herramienta correcta, que se quede en el prospecto y que escriba en rioplatense con vos. Si empatan, el más rápido.
 
 ## 8b. Correr las evaluaciones en dev (A4, B5, E2, E2b, E4)
@@ -210,14 +212,37 @@ make eval-eventos-dificiles   # H3: los 24 mensajes escritos a mano
 make eval-resumen             # H2: 10 pacientes, resumen con digest vs historial crudo
 ```
 
-Cada una imprime las métricas y guarda un JSON en `data/eval/`. **Pasale todo `data/eval/` a P3** (por Drive o por el grupo, no se sube al repo): con eso se arman las slides de resultados.
+Cada una imprime las métricas y guarda un JSON en `data/eval/`. Cada llamada al modelo queda registrada en `data/eval/trazas.db`.
 
-**No correr nada con `--split test` ni con `agente_test.jsonl`.** Eso se hace una sola vez, en E6, con el código congelado.
+**3. Costos y reporte:**
+
+```bash
+make costos      # E5/H4: latencia, tokens y USD por tarea y por proveedor, desde las trazas
+make reporte     # junta todo en data/eval/RESULTADOS.md (tablas listas para las slides)
+```
+
+Para la comparación local contra Groq (H4), repetí una evaluación chica con `LLM_MODO=groq` (por ejemplo `make eval-eventos-dificiles PAUSA=2`) y volvé a correr `make costos`: la tabla separa los dos proveedores.
+
+**Pasale todo `data/eval/` a P3** (por Drive o por el grupo, no se sube al repo): con eso se arman las slides de resultados.
+
+**No correr nada con `--split test` ni con `agente_test.jsonl`.** Eso se hace una sola vez, en E6, con el código congelado (§8c).
 
 Si algo falla:
 - `LLM_MODO=simulado: configurá local o groq`: falta el `.env` del §5.
 - `No existe data/synthetic/...`: falta `make cohorte`.
 - Muchas fallas de JSON en `eval-eventos`: anotá qué modelo era y avisale a P3, que hay que ajustar el prompt.
+
+## 8c. Corrida final sobre test (E6), una sola vez
+
+Requisitos: el código congelado (después de las 18 h del 2/12), el modelo elegido en el `.env` y, si P2 llegó, `data/casos/agente_test.jsonl`.
+
+```bash
+make eval-final CONFIRMO=si
+```
+
+Corre todo sobre test y guarda los resultados en `data/eval/final/`, separados de dev: E7, los dos sets de H3, H2 con los 23 pacientes de test, H1 si están los casos de test, la velocidad y los costos. Al final arma `data/eval/final/RESULTADOS.md`. Sin `CONFIRMO=si` no hace nada, para que no se corra por error.
+
+Si algo se corta a la mitad, se puede correr a mano solo lo que falta (ver la regla `eval-final` del `Makefile`). **No la repitas para "mejorar" un número**: si sale mal, se informa así y va al análisis de fallas (E8). Pasale `data/eval/final/` a P3.
 
 ## 9. El día de la presentación (jueves 3/12)
 

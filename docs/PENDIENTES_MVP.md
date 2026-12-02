@@ -15,7 +15,8 @@ Hay que mergearlos **en este orden y sin squash**, porque cada uno se apoya en e
 | 3 | [#9](https://github.com/Arey14/Vademecum/pull/9) | `feat/b2-dosis-como-tomarlo` | `tapar_dosis` en `como_tomarlo` | B2 |
 | 4 | [#10](https://github.com/Arey14/Vademecum/pull/10) | `feat/b1-loop-agente-paciente` | Loop del agente del paciente | B1 |
 | 5 | [#11](https://github.com/Arey14/Vademecum/pull/11) | `feat/b3-verificar-medicamento-externo` | Tool T3 `verificar_medicamento_externo` | B3 |
-| 6 | (a abrir) | `feat/seguimiento-llm` | Extractor, resumen previo, scripts de evaluación (B5, E2, E2b, E4, E7), Makefile. Ya incluye #7 a #11 (se mergeó #11 para poder escribir B5) | B5 (script), C3, D1, E1, E2, E2b, E4, E7, H2, I4 |
+| 6 | #12 | `feat/seguimiento-llm` | Extractor, resúmenes previo y posterior, `.ics`, scripts de evaluación (B5, E2, E2b, E4, E7), Makefile. Ya incluye #7 a #11 (se mergeó #11 para poder escribir B5) | B5 (script), C3, C4, C5 (.ics), D1, E1, E2, E2b, E4, E7, H2, I4 |
+| 7 | (a abrir) | `feat/evaluacion-p1` | Herramientas para las corridas de P1: trazas de las evaluaciones, velocidad, costos, corrida final y reporte | A5, E5, E6 (scripts) |
 
 #10 y #11 ya incluyen los commits de #7. Si se mergean antes, #7 queda vacío y se cierra solo.
 
@@ -65,7 +66,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | A2 | Levantar `llama-server` en la 3090 y dar acceso al grupo por Tailscale | D-27 | MVP | A1 | P1 |
 | A3 | Una key de Groq por integrante, en su `.env` (para desarrollar sin depender de la PC) | D-27 | MVP | — | Todos |
 | A4 | Elegir el modelo: correr los casos del agente con los candidatos (gpt-oss-20b, gpt-oss-120b, Qwen ~27B) | D-27, PLAN §12 | MVP | A2, B1, B5 | P1 (corre) · P2 (criterios) |
-| A5 | Medir velocidad (tokens/s), tiempo hasta el primer token y consumo de cada candidato | H4, consigna "economía" | MVP | A2 | P1 |
+| A5 | Medir velocidad (tokens/s), tiempo hasta el primer token y consumo de cada candidato · **Script hecho (02/12, P3)**: `make velocidad` (`MODO=groq` para comparar). Falta correrlo con cada candidato | H4, consigna "economía" | MVP | A2 | P1 (corrida) |
 
 ### B. Agente del paciente (M7, M12)
 
@@ -107,8 +108,8 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada · **Hecho (02/12), borrador**: 24 mensajes escritos a mano con su verdad en `data/casos/eventos_dificiles.jsonl` (abreviaturas, negaciones, varios medicamentos, typos, inyección de instrucciones) y `make eval-eventos-dificiles`. Con estos mensajes el baseline de reglas baja a 71 % en tipo, 46 % en sustancia y 19 % en síntoma. **Falta:** que P2 revise las etiquetas, y la corrida con el modelo, que hace P1 (§8b) | H3 | MVP | E2 | P3 · P2 (revisión) · P1 (corrida) |
 | E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación | H1 | MVP | B5 | P2 · P3 |
 | E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo · **Script hecho (02/12)**: `make eval-resumen`. Mide el error de la adherencia, porcentajes e ids inventados, la cobertura de eventos y si pasa la verificación. **Falta correrlo con el modelo** en dev: lo corre P1 en la 3090 (INSTRUCTIVO_GPU §8b) | H2 | MVP | C3, E1 | P3 (script) · P1 (corrida) |
-| E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` | H4, D-27 | MVP | A5 | P1 |
-| E6 | Corrida final **sobre test**, una sola vez, con el código congelado | PLAN §5 | MVP | E2 a E5 | P1 |
+| E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` · **Script hecho (02/12, P3)**: las evaluaciones registran cada llamada en `data/eval/trazas.db`, y `make costos` arma la tabla por tarea y proveedor (con `--usd-mtok-in/out`, el costo en una API paga). Falta correrlo | H4, D-27 | MVP | A5 | P1 (corrida) |
+| E6 | Corrida final **sobre test**, una sola vez, con el código congelado · **Script hecho (02/12, P3)**: `make eval-final CONFIRMO=si` corre todo sobre test en `data/eval/final/` y arma `RESULTADOS.md` (`make reporte` hace lo mismo para dev). INSTRUCTIVO_GPU §8c | PLAN §5 | MVP | E2 a E5 | P1 (corrida) |
 | E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) · **Hecho (02/12)**: `make eval-cohorte`, sin errores de validez. La adherencia verdadera media es 0,587 y la registrada 0,538. Texto de la slide en [SLIDE_DATOS_SINTETICOS.md](SLIDE_DATOS_SINTETICOS.md) | Consigna "datos sintéticos" | MVP | E1 | P3 |
 | E8 | Análisis de fallas: 10 a 15 errores comentados | Consigna 25 % | MVP | E6 | Todos |
 | E9 | Juez LLM calibrado contra personas (L5) | PLAN §6 | Próximo paso | — | — |
@@ -167,7 +168,7 @@ Todos: A3, E8, H4, I2, I5.
 
 | Persona | Hecho | Falta (MVP) |
 |---|---|---|
-| **P1** | — (sin novedades en el repo) | **Mergear #7 a #11** (§0), A2 (llama-server y Tailscale), A4 con `make eval-casos`, **las corridas de dev de E2, E2b y E4** (INSTRUCTIVO_GPU §8b), A5, E5, E6 |
+| **P1** | — (sin novedades en el repo) | **Mergear #7 a #12** (§0), A2 (llama-server y Tailscale), A4 con `make eval-casos`, y correr los comandos ya armados: `make velocidad` (A5), las evaluaciones de dev y `make costos` (E5), y `make eval-final CONFIRMO=si` (E6). INSTRUCTIVO_GPU §8 a §8c |
 | **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5: revisar `agente_dev.jsonl` y escribir los casos de test · revisar las etiquetas de E2b · E3 |
 | **P3** | A1 (PR), B5 (script y JSONL), C3, **C4**, **C5 (.ics)**, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 | Abrir el PR de `feat/seguimiento-llm` · con los JSON de `data/eval/` que pase P1, armar las slides de resultados de H2 y H3 |
 | **P4** | — (sin novedades en el repo) | B6, C1, C2 (con el resumen), F1, H1, I1, I3 |

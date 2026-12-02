@@ -1,5 +1,6 @@
 """Lo compartido por los scripts de evaluación: rutas, sesiones, split e informes."""
 import json
+import os
 import sys
 import unicodedata
 from contextlib import contextmanager
@@ -10,11 +11,14 @@ from sqlmodel import Session, select
 
 from src.synthetic.generador import FECHA_REFERENCIA
 from src.synthetic.gt import GtPaciente, get_gt_engine
-from src.treatment.db import get_engine
+from src.treatment.db import get_engine, init_db
 from src.treatment.models import Rol, Usuario
 
 COHORTE = Path("data/synthetic")
-SALIDA = Path("data/eval")
+# Carpeta de los informes. La corrida final (E6) usa EVAL_SALIDA=data/eval/final para no mezclarlos.
+SALIDA = Path(os.environ.get("EVAL_SALIDA") or "data/eval")
+# Cada llamada al modelo de las evaluaciones queda en esta base (tabla llm_run): de ahí sale H4 (E5).
+TRAZAS = SALIDA / "trazas.db"
 SPLITS = ("dev", "test")
 AHORA = FECHA_REFERENCIA
 
@@ -32,6 +36,16 @@ def sesiones(cohorte: str | Path = COHORTE):
         yield s, gt
     engine.dispose()
     gt_engine.dispose()
+
+
+def cliente_con_trazas():
+    """El cliente del .env, registrando cada llamada en `TRAZAS` (no en la base de la app)."""
+    from src.llm.cliente import crear_cliente
+    TRAZAS.parent.mkdir(parents=True, exist_ok=True)
+    cliente = crear_cliente(init_db(get_engine(TRAZAS)))
+    if cliente.principal.nombre == "simulado":
+        raise SystemExit("LLM_MODO=simulado: configurá local o groq en .env (ver docs/LLM.md).")
+    return cliente
 
 
 def pacientes_del_split(gt: Session, split: str) -> list[GtPaciente]:

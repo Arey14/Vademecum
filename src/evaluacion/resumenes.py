@@ -24,8 +24,17 @@ from statistics import mean
 
 from sqlmodel import Session
 
-from src.evaluacion.comun import AHORA, COHORTE, guardar, imprimir, medico_de_la_cohorte, pacientes_del_split, sesiones
-from src.llm.cliente import ErrorLLM, crear_cliente
+from src.evaluacion.comun import (
+    AHORA,
+    COHORTE,
+    cliente_con_trazas,
+    guardar,
+    imprimir,
+    medico_de_la_cohorte,
+    pacientes_del_split,
+    sesiones,
+)
+from src.llm.cliente import ErrorLLM
 from src.llm.estructurado import SalidaInvalida, extraer_json
 from src.seguimiento.resumen import (
     ResumenGenerado,
@@ -129,9 +138,7 @@ def main() -> None:
     ap.add_argument("--pausa", type=float, default=0.0, help="segundos entre pacientes (límites de Groq)")
     a = ap.parse_args()
     sistemas = [x.strip() for x in a.sistemas.split(",") if x.strip() in ("digest", "crudo")]
-    cliente = crear_cliente()
-    if cliente.principal.nombre == "simulado":
-        raise SystemExit("LLM_MODO=simulado: configurá local o groq en .env (ver docs/LLM.md).")
+    cliente = cliente_con_trazas()
 
     filas = []
     with sesiones(a.cohorte) as (s, gt):

@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 ## [Sin publicar]
 
 ### Agregado
+- **Herramientas para las corridas de P1 (A5, E5, E6).**
+  - Las evaluaciones registran cada llamada al modelo en `data/eval/trazas.db`.
+  - `src/evaluacion/velocidad.py` (`make velocidad`): mide con streaming el tiempo hasta el primer token, el total y los tokens/s, toma los `timings` de llama-server y la potencia y VRAM con `nvidia-smi`, y sugiere el valor de `LLM_WATTS`.
+  - `src/evaluacion/costos.py` (`make costos`): latencia, tokens y USD por tarea y por proveedor, con el costo opcional de una API paga.
+  - `src/evaluacion/reporte.py` (`make reporte`): junta los informes en `RESULTADOS.md`.
+  - `make eval-final CONFIRMO=si`: la corrida única sobre test en `data/eval/final/`.
+  - INSTRUCTIVO_GPU §8 a §8c y PENDIENTES actualizados.
+  - 3 tests nuevos.
+  - — Germán Samartino, 02/12/2026
 - **Resumen posterior para el paciente (C4) y calendario .ics (C5, parte 1).**
   - `src/seguimiento/resumen_posterior.py`: después de la consulta, el LLM le escribe al paciente qué cambió, cómo queda su medicación y la próxima consulta. Trabaja sobre `cambios_medicacion` desde la consulta anterior y la medicación vigente. Verifica que mencione todos los cambios y que no invente ids ni números, con un reintento si falla. Se guarda como `Resumen` `post_paciente`.
   - `src/treatment/calendario.py`: exportación iCalendar de las tomas pendientes de los próximos 7 días y de la próxima consulta, con aviso y UIDs estables, sin dependencias nuevas.
