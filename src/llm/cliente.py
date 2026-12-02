@@ -268,5 +268,5 @@ def crear_cliente(engine: Engine | None = None, env: dict | None = None) -> Clie
         if modo_respaldo not in (LOCAL, GROQ):
             raise ErrorConfiguracion(f"LLM_RESPALDO={modo_respaldo!r} inválido. Opciones: local, groq.")
         respaldo = _proveedor(modo_respaldo, env, "LLM_RESPALDO_")
-    max_tokens = int(env.get("LLM_MAX_TOKENS") or 800)
+    max_tokens = int(env.get("LLM_MAX_TOKENS") or 3000)
     return ClienteLLM(principal, respaldo, engine=engine, max_tokens=max_tokens)

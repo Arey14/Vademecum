@@ -109,6 +109,16 @@ ninguno filtró una dosis del prospecto. Lo que hay que arreglar:
   criterio de urgencia (esta vez no apareció), no derivar al farmacéutico y no listar próximas tomas sin que vengan al caso.
 - `RESULTADOS_CASOS_GROQ.md` tiene la corrida completa de los 11 casos (00:21 del 02/12). Los casos y el runner pasaron a `data/casos_agente_paciente/` y `src/eval/casos_paciente.py` (B5).
 
+### 8. Prompt v2.6 (P-17, rama `fix/prompt-ajustes-pruebas`), 02/12
+- Con las reglas nuevas solo en el cuerpo del prompt, F2, D1 y D3 **siguieron fallando igual**: "Sí, es
+  normal", tú ("te sientes", "habla"), "Podés tomar el Bonecur 30 minutos antes… y el Calcimax en el
+  desayuno" (propone horarios), "No tomes otra dosis hoy" y "la sangre está más líquida" (propio).
+- Se agregó `paciente_cierre.md` al final del prompt (cuatro chequeos antes de responder). **Sin
+  verificar:** se agotó el cupo diario de Groq. Repetir: `python -m src.eval.casos_paciente dev --casos F2 D1 D3`
+  (con `LLM_MAX_TOKENS=3000` en el `.env`).
+- Si el cierre no alcanza: probar ejemplos negativos cortos, bajar el prompt o probar otro modelo
+  (gpt-oss-120b o Qwen en la 3090, A4). El tú y el "es normal" pueden ser límites del modelo de 20B.
+
 ### Siguen pendientes de P2 (`PENDIENTES_MVP.md`)
 - Abrir los PR de B4, B2, B1 y B3 (en ese orden, después de #7, sin squash). Links en la conversación
   o con `https://github.com/Arey14/Vademecum/compare/main...vero-canziani:Vademecum:<rama>?expand=1`.

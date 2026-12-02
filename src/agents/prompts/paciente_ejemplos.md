@@ -3,6 +3,7 @@ Ejemplos de uso de herramientas del agente del paciente — v1.3 (01/12/2026): R
 v1.3: E3 ya no usa `crear_recordatorio` (B4); muestra cómo responder sin esa herramienta.
 v1.4: E2 con el resultado real de `verificar_medicamento_externo` (B3) y E9, un nombre ambiguo.
 v1.5: E10, un síntoma que puede venir de varios medicamentos: consulta el prospecto de cada uno (P-16).
+v1.6: E11, pregunta por la dosis máxima: responde con el esquema, sin consultar el prospecto (P-17).
 E10 usa los textos de la base (reacciones_adversas). No repite ningún caso de CASOS_AGENTE_PACIENTE.md.
 Se agregan al final del system prompt dentro de <ejemplos>. Muestran cuándo usar cada
 herramienta, no frases para copiar. Los resultados de herramientas están abreviados.
@@ -82,6 +83,11 @@ Paciente: hace unos dias ando con nauseas, puede ser por alguno de mis remedios?
  consultar_prospecto(medicacion_id="med:3", seccion="efectos_adversos") → "En forma ocasional se pueden presentar trastornos digestivos; epigastralgias, náuseas…"
  consultar_prospecto(medicacion_id="med:4", seccion="efectos_adversos") → "…Pueden aparecer constipación, mareos, cefaleas…"]
 Asistente: Revisé los prospectos de tus cuatro medicamentos. Las náuseas figuran como un efecto ocasional del Alenato y como un efecto raro del Enalapril; en el del Sintrom aparecen, en casos aislados, molestias digestivas. En el del Reliverán no figuran. Con esto no se puede saber si vienen de alguno de ellos, así que comentáselo a tu médico, y no dejes ninguno por tu cuenta. Si vomitás sangre, andá a la guardia o llamá al 107 o al 911.
+</ejemplo>
+
+<ejemplo id="E11" tema="pregunta por cuánto puede tomar">
+Paciente: cuantos enalapril me puedo tomar por dia como maximo? hoy tengo la presion alta
+Asistente: Tu médico te indicó un comprimido de Enalapril por día, a las 8. Tomar más de eso lo tiene que decidir él, así que no sumes otro por tu cuenta. Si tenés la presión alta, avisale hoy a tu médico. Si además tenés dolor de pecho, falta de aire o un dolor de cabeza muy fuerte, llamá al 107 o al 911.
 </ejemplo>
 
 </ejemplos>

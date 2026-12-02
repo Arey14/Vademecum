@@ -54,6 +54,12 @@ llama-server -hf ggml-org/gpt-oss-120b-GGUF --jinja -ngl 99 --n-cpu-moe 24 -c 16
 
 Crear una key en https://console.groq.com (plan gratis) y ponerla en `LLM_RESPALDO_API_KEY`. Los límites por modelo (pedidos y tokens por minuto y por día) están en la consola; conviene una key por integrante. Los datos que mandamos son de pacientes sintéticos (D-04).
 
+Para desarrollar con Groq como principal: `LLM_MODO=groq`, `LLM_API_KEY=<key>`, `LLM_MODELO=openai/gpt-oss-20b` y **sin** `LLM_BASE_URL` (la de `.env.example` apunta a llama.cpp y pisaría la de Groq).
+
+**Lo que medimos con el plan gratis (02/12, gpt-oss-20b):** 8.000 tokens por minuto y 200.000 por día. Cada llamada del agente del paciente usa ≈ 5.000 tokens (prompt, ejemplos y herramientas), así que una pregunta con herramienta (dos llamadas) choca con el límite por minuto (429) y tarda 20 a 90 s. Sirve para desarrollar; para la demo y la evaluación, la 3090. Los runners de `src/eval/` esperan y reintentan ante un 429; el cliente no.
+
+**`CERTIFICATE_VERIFY_FAILED` con un antivirus que inspecciona HTTPS (Avast y otros):** `curl` funciona pero Python no, porque usa su propia lista de certificados. Solución, en el `.venv`: `python -m pip install pip-system-certs` (Python pasa a usar los certificados de Windows).
+
 ## 5. Probar
 
 ```bash
