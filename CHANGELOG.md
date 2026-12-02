@@ -6,6 +6,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 ## [Sin publicar]
 
 ### Agregado
+- **Resumen posterior para el paciente (C4) y calendario .ics (C5, parte 1).**
+  - `src/seguimiento/resumen_posterior.py`: después de la consulta, el LLM le escribe al paciente qué cambió, cómo queda su medicación y la próxima consulta. Trabaja sobre `cambios_medicacion` desde la consulta anterior y la medicación vigente. Verifica que mencione todos los cambios y que no invente ids ni números, con un reintento si falla. Se guarda como `Resumen` `post_paciente`.
+  - `src/treatment/calendario.py`: exportación iCalendar de las tomas pendientes de los próximos 7 días y de la próxima consulta, con aviso y UIDs estables, sin dependencias nuevas.
+  - Vista del paciente: muestra el último resumen posterior y tiene el botón "Agregar a mi calendario (.ics)". La vista se verificó con `streamlit.testing`.
+  - CLI `python -m src.seguimiento previo|posterior` y `python -m src.treatment.calendario <ID>`.
+  - La herramienta `crear_recordatorio` del agente sigue pendiente (C5, parte 2) para no tocar los prompts de los PRs #8 a #11.
+  - 5 tests nuevos.
+  - — Germán Samartino, 02/12/2026
 - **Casos del agente y mensajes difíciles (B5, E2b, E7).**
   - `src/evaluacion/casos_agente.py` y `data/casos/agente_dev.jsonl`: los 11 casos de CASOS_AGENTE_PACIENTE.md con su esquema cargable. El script corre el agente y el mismo modelo sin herramientas, con los chequeos [auto], y deja un JSON y un `.md` para revisar a mano (`make eval-casos`).
   - `data/casos/eventos_dificiles.jsonl`: 24 mensajes escritos a mano con su verdad. `eventos.py --textos` y `make eval-eventos-dificiles` evalúan el extractor sobre ellos. Las reglas bajan a 71 % en tipo, 46 % en sustancia y 19 % en síntoma.

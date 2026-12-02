@@ -73,9 +73,12 @@ Cada intento (incluidos los fallidos) queda en la tabla `llm_run`: `tarea`, `mod
 | Módulo | Qué hace el LLM | Qué hace el código |
 |---|---|---|
 | `src/seguimiento/extractor.py` (D1, H3) | Texto del paciente → JSON `{tipo, medicamento_mencionado, medicamento_normalizado, sintoma}` | Valida con Pydantic, resuelve el medicamento con el buscador (D-18) y deja el evento en `requiere_confirmacion` si no hay un candidato claro |
+| `src/seguimiento/resumen_posterior.py` (C4) | Le escribe al paciente, en rioplatense simple, qué cambió, cómo queda su medicación y cuándo es la próxima consulta | Arma los cambios desde la consulta anterior y verifica que mencione todos los cambios y que no invente ids ni números |
 | `src/seguimiento/resumen.py` (C3, H2) | Redacta el resumen previo sobre el digest, citando ids `[toma:12]` | Arma el digest y verifica que los ids existan y que cada porcentaje coincida con una adherencia calculada; si falla, reintenta una vez devolviéndole el error |
 
-Las dos usan `src/llm/estructurado.py` (`completar_json`): JSON mode, validación, verificación opcional y reintento. Cada intento queda en `LlmRun` (`extraer_evento`, `resumen_previo`, `resumen_previo_baseline`).
+Para probarlos sin UI: `python -m src.seguimiento previo <medico_id> <paciente_id>` o `posterior <medico_id> <consulta_id>`.
+
+Las tres usan `src/llm/estructurado.py` (`completar_json`): JSON mode, validación, verificación opcional y reintento. Cada intento queda en `LlmRun` (`extraer_evento`, `resumen_previo`, `resumen_previo_baseline`, `resumen_posterior`).
 
 Evaluación (sobre la cohorte fija de `make cohorte`; por defecto el split **dev**):
 

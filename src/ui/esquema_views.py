@@ -19,9 +19,11 @@ from pydantic import ValidationError
 from sqlmodel import Session
 
 from src.agents.contexto_paciente import abrir_sesion_paciente, esquema_paciente
+from src.seguimiento.resumen_posterior import ultimo_resumen_posterior
 from src.tools.buscador import buscar_medicamento
 from src.treatment import pacientes as pac
 from src.treatment import service
+from src.treatment.calendario import ics_paciente
 from src.treatment.db import get_engine, init_db
 from src.treatment.esquema import chequear_contra_esquema, medicacion_vigente, productos_con_principio
 from src.treatment.models import ConComida, Origen, TipoPauta, Usuario
@@ -387,6 +389,16 @@ def render_paciente_view() -> None:
 
     with _session() as s:
         esquema = esquema_paciente(s, sesion)
+        yo = pac.identificar_paciente(s, sesion.paciente_id)
+        ics = ics_paciente(s, yo, yo.id, dias=7)
+        resumen = ultimo_resumen_posterior(s, yo, yo.id)
+
+    if resumen is not None:
+        with st.container(border=True):
+            st.markdown(f"**📋 Lo que te indicó tu médico** ({_fmt(resumen.creado_en, yo.zona_horaria)[:10]})")
+            for linea in resumen.contenido.splitlines():
+                st.markdown(linea)
+            st.caption("Resumen escrito por el asistente a partir de lo que cargó tu médico.")
 
     st.caption("Tu medicación la indica tu médico. Desde acá no se puede modificar.")
     if not esquema["medicacion_vigente"]:
@@ -404,6 +416,11 @@ def render_paciente_view() -> None:
                                for t in esquema["proximas_tomas"]]))
     if esquema["proxima_consulta"]:
         st.markdown(f"🗓️ Próxima consulta: **{esquema['proxima_consulta'][:16].replace('T', ' ')}**")
+    if "BEGIN:VEVENT" in ics:
+        st.download_button("📅 Agregar mis tomas de los próximos 7 días y la consulta a mi calendario (.ics)",
+                           data=ics.encode("utf-8"), file_name="medicamentia.ics", mime="text/calendar")
+        st.caption("Se abre con Google Calendar, el calendario del celular u Outlook, y te avisa a la hora "
+                   "de cada toma. Si cambia tu medicación, volvé a descargarlo.")
 
     with st.expander("🔎 Contexto que recibe el agente del paciente (JSON)"):
         st.code(json.dumps(esquema, ensure_ascii=False, indent=2), language="json")
