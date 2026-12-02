@@ -68,7 +68,7 @@ Propuesta en capas:
 | P-1 | Trato de **vos** | Prompt y ejemplos en voseo |
 | P-2 | **Sonnet** (`claude-sonnet-5-5`), configurable | Se compara contra otros modelos en la evaluación |
 | P-3 | Tope de **US$1 por día** por integrante (por API key) | Al llegarlo, el agente deja de llamar a la API |
-| P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone la dosis de `dosificacion` (ver P-10) |
+| P-4 | **No se muestra la dosis general del prospecto**: solo la indicada por el médico | `consultar_prospecto` no expone la dosis de `dosificacion` (ver P-10). Desde el 01/12 (B2) las dosis y frecuencias que quedan en las frases de `como_tomarlo` salen tapadas en código como `[dosis]` y `[frecuencia]` (177 frases de 160 sustancias en la base real); antes solo las frenaba el prompt |
 | P-5 | Si hay **interacción documentada**, avisa, y siempre recomienda hablar con el médico | Se agrega T3 (`verificar_medicamento_externo`); nunca dice "es seguro" |
 | P-6 | Las tomas se registran **solo en la agenda** (☑), no por chat | Sin T4 |
 | P-7 | Ante **cualquier síntoma de alarma** deriva al **107**; el médico del grupo valida la lista de síntomas | La lista queda pendiente de validación (M0) |
