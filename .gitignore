@@ -37,3 +37,4 @@ data/synthetic/
 *.pptx
 ~$*
 logs/casos_*
+docs/prueba_groq.db
