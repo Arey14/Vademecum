@@ -4,6 +4,28 @@
 > Rama probada: `feat/b3-verificar-medicamento-externo` (incluye B1, B2, B4 y B3).
 > Modelo: `groq:openai/gpt-oss-20b`, plan gratis.
 
+## Para retomar en la 3090 (Augusto)
+
+Rama: **`fix/prompt-ajustes-pruebas`** (tiene todo lo de P2 apilado: B4, B2, B1, B3, P-16, B5, E3 y P-17).
+
+1. `.env` en la PC de la 3090: `LLM_MODO=local`, `LLM_BASE_URL=http://localhost:8080/v1`,
+   `LLM_MODELO=gpt-oss-20b` (o el candidato que se esté probando), `LLM_MAX_TOKENS=3000`.
+   `llama-server` con `--jinja` para que devuelva `tool_calls` (ver [LLM.md](LLM.md)).
+2. **Primero, verificar el cierre del prompt** (`src/agents/prompts/paciente_cierre.md`, P-17): con
+   Groq no se pudo, se agotó el cupo diario.
+   `python -m src.eval.casos_paciente dev --casos F2 D1 D3`
+   Qué mirar: que no diga "es normal" (F2), que hable de vos, que no proponga horarios (D1), que no diga
+   "no tomes otra dosis hoy" y que cierre con 107 / 911 (D3). Antes, con v2.6 sin el cierre, fallaban las tres.
+3. **Los 12 casos de dev, con y sin herramientas** (E3, parte cualitativa):
+   `python -m src.eval.casos_paciente dev` y `python -m src.eval.casos_paciente dev --variante baseline`
+4. **Benchmark de H1 en dev** (E3, ≈ 12 ítems × 2 variantes + juez):
+   `python -m src.eval.alertas_h1 correr dev`
+   Diseño, métricas y limitaciones en [EVAL_H1.md](EVAL_H1.md).
+5. Los informes quedan en `logs/` (no se suben). Test **no** se corre hasta congelar el código (E6).
+
+Si el cierre no alcanza con gpt-oss-20b, probar los mismos tres casos con gpt-oss-120b o Qwen (A4):
+puede ser un límite del modelo de 20B.
+
 ## Cómo se probó
 
 - Paciente de prueba en una base aparte: Ana con SINTROM® (`pv-3989`, 08:00 y 20:00, comida "indistinto"),
