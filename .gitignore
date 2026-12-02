@@ -36,3 +36,4 @@ data/synthetic/
 *.docx
 *.pptx
 ~$*
+logs/casos_*
