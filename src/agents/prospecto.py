@@ -322,7 +322,8 @@ def consultar_prospecto(
     return resultado
 
 
-# Definición para la Messages API (`tools=[...]`). Fija: no cambia por paciente (caché).
+# Definición de la herramienta (name / description / input_schema). El loop la pasa al formato
+# OpenAI con src.llm.herramientas.a_formato_openai (D-27). Fija: no cambia por paciente.
 HERRAMIENTA = {
     "name": "consultar_prospecto",
     "description": (

@@ -1,7 +1,7 @@
 """Adaptador de definiciones de herramientas al formato de la API compatible con OpenAI.
 
-Las tools del agente (ej. `src.agents.prospecto.HERRAMIENTA`) se escribieron con la forma
-de la Messages API de Anthropic: `{"name", "description", "input_schema", "strict"}`.
+Las tools del agente (ej. `src.agents.prospecto.HERRAMIENTA`) se escriben con la forma
+`{"name", "description", "input_schema", "strict"}` (la de Anthropic, que se usó antes de D-27).
 llama.cpp y Groq esperan `{"type": "function", "function": {"name", "description", "parameters"}}`.
 `strict` se omite: no todos los servidores lo aceptan, y la validación de los argumentos se
 hace igual en el código de cada herramienta.

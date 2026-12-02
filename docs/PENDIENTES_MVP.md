@@ -51,10 +51,10 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
-| B1 | Loop del agente: llamar al modelo, ejecutar tools, devolver resultados; límites de AGENTE_PACIENTE §4 (4 tools por turno, largo del mensaje, turnos); el texto del paciente va marcado como dato (D-22) | M7, M12 | MVP | A1 | P2 |
-| B2 | Tapar las dosis en el código de `como_tomarlo` (hoy 145 de 339 textos traen una dosis y solo las frena el prompt) | P-4, problema detectado | MVP | — | P2 |
+| B1 | Loop del agente: llamar al modelo, ejecutar tools, devolver resultados; límites de AGENTE_PACIENTE §4 (4 tools por turno, largo del mensaje, turnos); el texto del paciente va marcado como dato (D-22) · **Hecho (01/12)**: `src/agents/agente_paciente.py` (`AgentePaciente`, CLI `python -m src.agents.agente_paciente <ID> --traza`), rama `feat/b1-loop-agente-paciente`. T3 (B3) se suma como una `Herramienta` más | M7, M12 | MVP | A1 | P2 |
+| B2 | Tapar las dosis en el código de `como_tomarlo` (hoy 145 de 339 textos traen una dosis y solo las frena el prompt) · **Hecho (01/12)**: `tapar_dosis` reemplaza cantidades y frecuencias por `[dosis]` y `[frecuencia]` (eran 175 de 421 frases), rama `feat/b2-dosis-como-tomarlo` | P-4, problema detectado | MVP | — | P2 |
 | B3 | Tool T3 `verificar_medicamento_externo` (buscador + `chequear_contra_esquema`), que el prompt ya nombra | P-5, M6 | MVP | — | P2 |
-| B4 | Sacar `crear_recordatorio` del prompt y de los ejemplos hasta que exista el `.ics` | Problema detectado | MVP | — | P2 |
+| B4 | Sacar `crear_recordatorio` del prompt y de los ejemplos hasta que exista el `.ics` · **Hecho (01/12)**: prompt v2.3 y E3 sin la herramienta; si piden una alarma, el agente dice que todavía no puede (P-14), rama `feat/b4-sin-crear-recordatorio` | Problema detectado | MVP | — | P2 |
 | B5 | Pasar los casos a JSONL con esquema cargable, script que corra el agente y el baseline sin tools, chequeos automáticos; escribir 6 a 10 casos más para **test** | CASOS "Para decidir" 4, PLAN §5 | MVP | B1 | P2 (casos) · P3 (script) |
 | B6 | Chat del paciente en la UI (sobre la vista "Paciente: mi tratamiento") | M7 | MVP | B1 | P4 |
 | B7 | Pasar las decisiones P-1 a P-13 a PLAN §11 | Prolijidad | Si llegamos | — | P2 |
@@ -67,7 +67,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | C2 | Panel del médico: adherencia (global, por franja, por medicamento), eventos y alertas, a partir de `digest_periodo` | M5, PLAN §2 | MVP | — | P4 |
 | C3 | Resumen previo a la consulta con el LLM sobre `digest_periodo`, guardado en `Resumen` con sus `hechos_fuente` | M9 | MVP | A1 | P3 |
 | C4 | Resumen posterior a la consulta para el paciente, sobre `diff_medicacion` | M10 | Si llegamos | C3 | P3 |
-| C5 | Exportación `.ics` de tomas y próxima consulta (y después T2 `crear_recordatorio`) | M4, MODELO_DATOS §9 | Si llegamos | C1 | P4 |
+| C5 | **Recordatorios (tarea libre, para quien tenga tiempo):** (1) exportación `.ics` de las tomas y de la próxima consulta desde la agenda; (2) la herramienta T2 `crear_recordatorio` del agente (diseño en AGENTE_PACIENTE §3 y P-8): agregarla como una `Herramienta` en `src/agents/agente_paciente.py`, volver a poner la sección `<recordatorios>` del prompt v2.2 y el ejemplo E3 original (historia de git), y sacar el aviso de P-14 | M4, MODELO_DATOS §9, P-14 | Si llegamos | C1 | Libre |
 | C6 | Control del máximo diario de las tomas a demanda | MODELO_DATOS §9 | Próximo paso | — | — |
 | C7 | Pautas semanales y mensuales (risedronato, alendronato, metotrexato) | CASOS "Para decidir" 2 | Próximo paso | — | — |
 
