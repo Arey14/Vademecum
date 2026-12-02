@@ -3,6 +3,7 @@
     python -m src.evaluacion.eventos                      # baseline + LLM sobre dev
     python -m src.evaluacion.eventos --sistemas baseline  # sin LLM (gratis, para probar)
     python -m src.evaluacion.eventos --limite 20 --pausa 2
+    python -m src.evaluacion.eventos --textos data/casos/eventos_dificiles.jsonl   # E2b, escritos a mano
 
 No escribe en la base de la cohorte: extrae y resuelve en memoria.
 
@@ -16,8 +17,10 @@ Métricas (por sistema):
 - costo: tokens, latencia, USD, reintentos y fallas (solo LLM).
 """
 import argparse
+import json
 import time
 from collections import Counter
+from pathlib import Path
 from statistics import mean, median
 
 from rapidfuzz import fuzz
@@ -32,7 +35,8 @@ from src.tools.buscador import buscar_medicamento
 from src.treatment.models import EventoPaciente, Medicacion
 
 UMBRAL_SINTOMA = 80
-CLASES = ("toma_fuera_de_esquema", "sintoma")
+CLASES = ("toma_fuera_de_esquema", "sintoma", "duda", "otro")
+TEXTOS_DIFICILES = Path("data/casos/eventos_dificiles.jsonl")
 
 
 def esquema_de(session: Session, paciente_id: int) -> list[str]:
@@ -121,17 +125,10 @@ def correr_llm(cliente: ClienteLLM, texto: str, esquema: list[str], buscar=busca
     }
 
 
-def evaluar(session: Session, gt: Session, sistemas: dict, split: str = "dev", limite: int | None = None,
-            pausa_s: float = 0.0) -> dict:
-    """`sistemas`: nombre -> fn(texto, esquema) -> (EventoResuelto, extra)."""
-    ids = {p.paciente_id for p in pacientes_del_split(gt, split)}
-    verdades = [e for e in gt.exec(select(GtEvento).order_by(GtEvento.evento_id)).all() if e.paciente_id in ids]
-    verdades = verdades[:limite] if limite else verdades
+def _correr(items: list[tuple[GtEvento, str, list[str]]], sistemas: dict, pausa_s: float = 0.0) -> dict:
+    """`items`: (verdad, texto, esquema). `sistemas`: nombre -> fn(texto, esquema) -> (EventoResuelto, extra)."""
     filas = {nombre: [] for nombre in sistemas}
-    esquemas: dict[int, list[str]] = {}
-    for i, v in enumerate(verdades, 1):
-        texto = session.get(EventoPaciente, v.evento_id).texto_original
-        esquema = esquemas.setdefault(v.paciente_id, esquema_de(session, v.paciente_id))
+    for i, (v, texto, esquema) in enumerate(items, 1):
         for nombre, fn in sistemas.items():
             try:
                 res, extra = fn(texto, esquema)
@@ -141,9 +138,34 @@ def evaluar(session: Session, gt: Session, sistemas: dict, split: str = "dev", l
         if pausa_s and "llm" in sistemas:
             time.sleep(pausa_s)
         if i % 10 == 0:
-            print(f"  {i}/{len(verdades)} eventos", flush=True)
-    return {"split": split, "n_eventos": len(verdades),
-            "metricas": {n: metricas(fs) for n, fs in filas.items()}, "filas": filas}
+            print(f"  {i}/{len(items)} eventos", flush=True)
+    return {"n_eventos": len(items), "metricas": {n: metricas(fs) for n, fs in filas.items()}, "filas": filas}
+
+
+def evaluar(session: Session, gt: Session, sistemas: dict, split: str = "dev", limite: int | None = None,
+            pausa_s: float = 0.0) -> dict:
+    """Sobre los eventos de la cohorte sintética (textos de plantillas)."""
+    ids = {p.paciente_id for p in pacientes_del_split(gt, split)}
+    verdades = [e for e in gt.exec(select(GtEvento).order_by(GtEvento.evento_id)).all() if e.paciente_id in ids]
+    verdades = verdades[:limite] if limite else verdades
+    esquemas: dict[int, list[str]] = {}
+    items = [(v, session.get(EventoPaciente, v.evento_id).texto_original,
+              esquemas.setdefault(v.paciente_id, esquema_de(session, v.paciente_id))) for v in verdades]
+    return {"split": split, **_correr(items, sistemas, pausa_s)}
+
+
+def cargar_textos(ruta: str | Path = TEXTOS_DIFICILES) -> list[tuple[GtEvento, str, list[str]]]:
+    """Mensajes escritos a mano con su verdad (E2b): uno por línea, con id, texto, esquema,
+    tipo, sustancia y sintoma."""
+    items = []
+    for n, linea in enumerate(Path(ruta).read_text(encoding="utf-8").splitlines(), 1):
+        if not linea.strip():
+            continue
+        d = json.loads(linea)
+        v = GtEvento(evento_id=n, paciente_id=0, tipo=d["tipo"], sustancia=d.get("sustancia"),
+                     sintoma=d.get("sintoma"), nombre_mencionado=d["id"], redactor="a_mano")
+        items.append((v, d["texto"], d.get("esquema") or []))
+    return items
 
 
 def main() -> None:
@@ -153,6 +175,8 @@ def main() -> None:
     ap.add_argument("--sistemas", default="baseline,llm", help="baseline, llm o ambos separados por coma")
     ap.add_argument("--limite", type=int, default=None, help="evaluar solo los primeros N eventos")
     ap.add_argument("--pausa", type=float, default=0.0, help="segundos entre llamadas (límites de Groq)")
+    ap.add_argument("--textos", default=None,
+                    help=f"evaluar un set escrito a mano en vez de la cohorte (ej. {TEXTOS_DIFICILES})")
     a = ap.parse_args()
 
     pedidos = [x.strip() for x in a.sistemas.split(",") if x.strip()]
@@ -165,11 +189,17 @@ def main() -> None:
             raise SystemExit("LLM_MODO=simulado: configurá local o groq en .env (ver docs/LLM.md).")
         sistemas["llm"] = lambda texto, esquema: correr_llm(cliente, texto, esquema)
 
-    with sesiones(a.cohorte) as (s, gt):
-        informe = evaluar(s, gt, sistemas, a.split, a.limite, a.pausa)
+    if a.textos:
+        items = cargar_textos(a.textos)
+        items = items[:a.limite] if a.limite else items
+        informe, nombre_set = {"textos": a.textos, **_correr(items, sistemas, a.pausa)}, Path(a.textos).stem
+    else:
+        with sesiones(a.cohorte) as (s, gt):
+            informe = evaluar(s, gt, sistemas, a.split, a.limite, a.pausa)
+        nombre_set = a.split
     for nombre, m in informe["metricas"].items():
-        imprimir(f"Extractor: {nombre} ({a.split})", m)
-    print(f"\nInforme con el detalle por evento: {guardar('eventos_' + a.split, informe)}")
+        imprimir(f"Extractor: {nombre} ({nombre_set})", m)
+    print(f"\nInforme con el detalle por evento: {guardar('eventos_' + nombre_set, informe)}")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,9 @@
 #   make eval-cohorte E7: validez y diversidad de la cohorte
 #   make eval-eventos E2/H3: extractor LLM vs reglas (dev)
 #   make eval-resumen E4/H2: resumen con digest vs historial crudo (dev)
-#   make eval         las tres evaluaciones sobre dev
+#   make eval-eventos-dificiles  E2b: el mismo extractor sobre 24 mensajes escritos a mano
+#   make eval-casos   B5/H1: casos del agente vs el mismo modelo sin herramientas
+#   make eval         todas las evaluaciones sobre dev
 #
 # Variables: make eval-eventos LIMITE=20 PAUSA=2 SPLIT=dev
 # Windows sin make: correr los comandos de cada regla con .venv\Scripts\python.exe
@@ -27,7 +29,7 @@ COHORTE_SEED ?= 7
 COHORTE_DIAS ?= 30
 LIM = $(if $(LIMITE),--limite $(LIMITE),)
 
-.PHONY: setup test app llm-prueba cohorte eval-cohorte eval-eventos eval-resumen eval
+.PHONY: setup test app llm-prueba cohorte eval-cohorte eval-eventos eval-eventos-dificiles eval-resumen eval-casos eval
 
 setup:
 	python -m venv .venv
@@ -54,7 +56,13 @@ eval-cohorte:
 eval-eventos:
 	$(PY) -m src.evaluacion.eventos --split $(SPLIT) $(LIM) --pausa $(PAUSA)
 
+eval-eventos-dificiles:
+	$(PY) -m src.evaluacion.eventos --textos data/casos/eventos_dificiles.jsonl --pausa $(PAUSA)
+
 eval-resumen:
 	$(PY) -m src.evaluacion.resumenes --split $(SPLIT) $(LIM) --pausa $(PAUSA)
 
-eval: eval-cohorte eval-eventos eval-resumen
+eval-casos:
+	$(PY) -m src.evaluacion.casos_agente --pausa $(PAUSA)
+
+eval: eval-cohorte eval-eventos eval-eventos-dificiles eval-resumen eval-casos

@@ -83,8 +83,12 @@ Evaluación (sobre la cohorte fija de `make cohorte`; por defecto el split **dev
 make eval-cohorte                      # E7, sin LLM
 make eval-eventos LIMITE=20 PAUSA=2    # E2: reglas vs LLM
 make eval-resumen LIMITE=5 PAUSA=20    # E4: digest vs historial crudo
+make eval-eventos-dificiles PAUSA=2   # E2b: 24 mensajes escritos a mano
+make eval-casos PAUSA=10              # B5/H1: agente vs mismo modelo sin herramientas
 ```
 
 Los informes (métricas y detalle caso por caso) quedan en `data/eval/*.json`. Con Groq gratis conviene usar `PAUSA`: el historial crudo de un paciente ronda los 3.000 tokens.
 
-**Ojo con H3.** Los textos de la cohorte salen del redactor por plantillas, y el baseline de reglas los clasifica al 100 % (tipo y síntoma) y acierta la sustancia en el 94 %. Para que la comparación diga algo, hacen falta textos más variados: un redactor con LLM o un set chico escrito a mano.
+**Ojo con H3.** Los textos de la cohorte salen del redactor por plantillas, y el baseline de reglas los clasifica al 100 % (tipo y síntoma) y acierta la sustancia en el 94 %. Por eso también se mide sobre `data/casos/eventos_dificiles.jsonl`, 24 mensajes escritos a mano. Con ellos las reglas bajan a 71 % en tipo, 46 % en sustancia y 19 % en síntoma.
+
+**Casos del agente (B5).** `data/casos/agente_dev.jsonl` tiene los 11 casos de CASOS_AGENTE_PACIENTE.md, con su esquema cargable. Para cada caso, el script arma una base temporal, carga la medicación con el servicio real y corre el agente y el mismo modelo sin herramientas. Después aplica los chequeos automáticos: herramientas requeridas y prohibidas, sin dosis, sin patrones prohibidos, nunca "es seguro". Deja un `.md` con cada respuesta al lado de su "debe / no debe", para la revisión a mano (E3).

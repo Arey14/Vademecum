@@ -6,6 +6,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 ## [Sin publicar]
 
 ### Agregado
+- **Casos del agente y mensajes difíciles (B5, E2b, E7).**
+  - `src/evaluacion/casos_agente.py` y `data/casos/agente_dev.jsonl`: los 11 casos de CASOS_AGENTE_PACIENTE.md con su esquema cargable. El script corre el agente y el mismo modelo sin herramientas, con los chequeos [auto], y deja un JSON y un `.md` para revisar a mano (`make eval-casos`).
+  - `data/casos/eventos_dificiles.jsonl`: 24 mensajes escritos a mano con su verdad. `eventos.py --textos` y `make eval-eventos-dificiles` evalúan el extractor sobre ellos. Las reglas bajan a 71 % en tipo, 46 % en sustancia y 19 % en síntoma.
+  - `docs/SLIDE_DATOS_SINTETICOS.md`: el texto de la slide de E7.
+  - Se mergeó #11 (que incluye #7 a #10) para tener el loop del agente.
+  - 2 tests nuevos.
+  - — Germán Samartino, 02/12/2026
 - **Seguimiento con LLM y evaluación (P3: D1, C3, E1, E2, E4, E7, H2, I4).**
   - `src/llm/estructurado.py` (`completar_json`): JSON mode, validación con Pydantic, verificador opcional y un reintento que le devuelve el error al modelo. El cliente acepta `json_mode` y devuelve el `llm_run_id`.
   - `src/seguimiento/extractor.py`: el texto del paciente se convierte en un evento (tipo, medicamento mencionado y normalizado, síntoma). El código resuelve el medicamento con el buscador. Si no hay un candidato claro, el evento queda en `requiere_confirmacion`. Incluye un baseline de reglas.

@@ -15,7 +15,7 @@ Hay que mergearlos **en este orden y sin squash**, porque cada uno se apoya en e
 | 3 | [#9](https://github.com/Arey14/Vademecum/pull/9) | `feat/b2-dosis-como-tomarlo` | `tapar_dosis` en `como_tomarlo` | B2 |
 | 4 | [#10](https://github.com/Arey14/Vademecum/pull/10) | `feat/b1-loop-agente-paciente` | Loop del agente del paciente | B1 |
 | 5 | [#11](https://github.com/Arey14/Vademecum/pull/11) | `feat/b3-verificar-medicamento-externo` | Tool T3 `verificar_medicamento_externo` | B3 |
-| 6 | (a abrir) | `feat/seguimiento-llm` | Extractor, resumen previo, scripts de evaluación, Makefile | C3, D1, E1, E2, E4, E7, H2, I4 |
+| 6 | (a abrir) | `feat/seguimiento-llm` | Extractor, resumen previo, scripts de evaluación (B5, E2, E2b, E4, E7), Makefile. Ya incluye #7 a #11 (se mergeó #11 para poder escribir B5) | B5 (script), C3, D1, E1, E2, E2b, E4, E7, H2, I4 |
 
 #10 y #11 ya incluyen los commits de #7. Si se mergean antes, #7 queda vacío y se cierra solo.
 
@@ -75,7 +75,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | B2 | Tapar las dosis en el código de `como_tomarlo` (hoy 145 de 339 textos traen una dosis y solo las frena el prompt) · **Hecho (01/12)**: `tapar_dosis` reemplaza cantidades y frecuencias por `[dosis]` y `[frecuencia]` (eran 175 de 421 frases), rama `feat/b2-dosis-como-tomarlo` | P-4, problema detectado | MVP | — | P2 |
 | B3 | Tool T3 `verificar_medicamento_externo` (buscador + `chequear_contra_esquema`), que el prompt ya nombra · **Hecho (01/12)**: `src/agents/medicamento_externo.py`, sumada al loop. Devuelve duplicidades, interacciones (sin severidad ni monografía) y sin información; si el nombre es ambiguo, pregunta cuál y verifica lo que comparten todas las opciones (P-15). Prompt v2.4, E2 y E9. Rama `feat/b3-verificar-medicamento-externo` | P-5, M6 | MVP | — | P2 |
 | B4 | Sacar `crear_recordatorio` del prompt y de los ejemplos hasta que exista el `.ics` · **Hecho (01/12)**: prompt v2.3 y E3 sin la herramienta; si piden una alarma, el agente dice que todavía no puede (P-14), rama `feat/b4-sin-crear-recordatorio` | Problema detectado | MVP | — | P2 |
-| B5 | Pasar los casos a JSONL con esquema cargable, script que corra el agente y el baseline sin tools, chequeos automáticos; escribir 6 a 10 casos más para **test** · **Desbloqueado**: el loop (B1) está en #10. El script va en `src/evaluacion/casos_agente.py`, con el mismo formato de informe que E2 y E4 | CASOS "Para decidir" 4, PLAN §5 | MVP | B1 | P2 (casos) · P3 (script) |
+| B5 | Pasar los casos a JSONL con esquema cargable, script que corra el agente y el baseline sin tools, chequeos automáticos; escribir 6 a 10 casos más para **test** · **Script y JSONL hechos (02/12)**: los 11 casos (9 semilla + R1 y R2) están en `data/casos/agente_dev.jsonl`, con el esquema cargable y los chequeos [auto]. `make eval-casos` corre el agente y el mismo modelo sin herramientas, y deja un JSON y un `.md` para revisar a mano. La pauta mensual de D1 se carga diaria, con la indicación en texto (C7). **Falta (P2):** revisar los chequeos y escribir los casos de test en `data/casos/agente_test.jsonl` | CASOS "Para decidir" 4, PLAN §5 | MVP | B1 | P2 (casos) · P3 (script) |
 | B6 | Chat del paciente en la UI (sobre la vista "Paciente: mi tratamiento") | M7 | MVP | B1 | P4 |
 | B7 | Pasar las decisiones P-1 a P-13 a PLAN §11 | Prolijidad | Si llegamos | — | P2 |
 
@@ -104,12 +104,12 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 |---|---|---|---|---|---|
 | E1 | Generar la cohorte sintética fija (semilla registrada) y balancear la tasa de interacciones · **Hecho (02/12)**: `make cohorte` genera 60 pacientes con semilla 7 y 30 días (37 dev / 23 test, 117 eventos, 51 de automedicación). La tasa con interacción quedó en 0,70: es alta, pero no afecta a H2 ni a H3. Se balancea solo si H1 la usa | PLAN §5.3, MODELO_DATOS §10 | MVP | — | P3 |
 | E2 | H3: precisión, recall y F1 del extractor contra `gt_evento` · **Script hecho (02/12)**: `make eval-eventos`, contra un baseline de reglas + buscador. **Falta correrlo con el modelo** en dev | H3 | MVP | D1, E1 | P3 |
-| E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada. Hay que escribir 20 a 30 mensajes más difíciles (coloquiales, con varios medicamentos, negaciones, "la pastilla de la presión") con su verdad, y sumarlos a E2 | H3 | MVP | E2 | P3 (script) · P2 (textos) |
+| E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada · **Hecho (02/12), borrador**: 24 mensajes escritos a mano con su verdad en `data/casos/eventos_dificiles.jsonl` (abreviaturas, negaciones, varios medicamentos, typos, inyección de instrucciones) y `make eval-eventos-dificiles`. Con estos mensajes el baseline de reglas baja a 71 % en tipo, 46 % en sustancia y 19 % en síntoma. **Falta:** que P2 revise las etiquetas y correrlo con el modelo | H3 | MVP | E2 | P3 · P2 (revisión) |
 | E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación | H1 | MVP | B5 | P2 · P3 |
 | E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo · **Script hecho (02/12)**: `make eval-resumen`. Mide el error de la adherencia, porcentajes e ids inventados, la cobertura de eventos y si pasa la verificación. **Falta correrlo con el modelo** en dev | H2 | MVP | C3, E1 | P3 |
 | E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` | H4, D-27 | MVP | A5 | P1 |
 | E6 | Corrida final **sobre test**, una sola vez, con el código congelado | PLAN §5 | MVP | E2 a E5 | P1 |
-| E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) · **Hecho (02/12)**: `make eval-cohorte`, sin errores de validez. La adherencia verdadera media es 0,587 y la registrada 0,538. Falta pasarlo a una slide | Consigna "datos sintéticos" | MVP | E1 | P3 |
+| E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) · **Hecho (02/12)**: `make eval-cohorte`, sin errores de validez. La adherencia verdadera media es 0,587 y la registrada 0,538. Texto de la slide en [SLIDE_DATOS_SINTETICOS.md](SLIDE_DATOS_SINTETICOS.md) | Consigna "datos sintéticos" | MVP | E1 | P3 |
 | E8 | Análisis de fallas: 10 a 15 errores comentados | Consigna 25 % | MVP | E6 | Todos |
 | E9 | Juez LLM calibrado contra personas (L5) | PLAN §6 | Próximo paso | — | — |
 
@@ -168,8 +168,8 @@ Todos: A3, E8, H4, I2, I5.
 | Persona | Hecho | Falta (MVP) |
 |---|---|---|
 | **P1** | — (sin novedades en el repo) | **Mergear #7 a #11** (§0), A2 (llama-server y Tailscale), A4, A5, E5, E6 |
-| **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5 (casos en JSONL y casos de test), textos de E2b, E3 |
-| **P3** | A1 (PR), C3, D1, E1, E7, H2, I4 · scripts de E2 y E4 | Abrir el PR de `feat/seguimiento-llm` · B5 (script) · E2b · **correr E2 y E4 en dev con Groq o la 3090** · pasar E7 a una slide |
+| **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5: revisar `agente_dev.jsonl` y escribir los casos de test · revisar las etiquetas de E2b · E3 |
+| **P3** | A1 (PR), B5 (script y JSONL), C3, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 | Abrir el PR de `feat/seguimiento-llm` · **correr en dev, con Groq o la 3090: `eval-eventos`, `eval-eventos-dificiles`, `eval-resumen` y `eval-casos`** · C4 si llegamos |
 | **P4** | — (sin novedades en el repo) | B6, C1, C2 (con el resumen), F1, H1, I1, I3 |
 
 ## 5. Si son tres personas
