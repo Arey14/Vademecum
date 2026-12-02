@@ -198,3 +198,13 @@ def test_abrir_usa_el_esquema_y_las_herramientas_de_la_sesion(datos, lector):
     assert not ajeno.ok and "no es una medicación vigente" in ajeno.resultado["error"]  # D-19
     esquema = json.loads(sim.pedidos[0]["mensajes"][1]["content"].split("\n")[1])
     assert esquema["paciente"]["nombre"] == "Ana" and ids["de_beto"] not in json.dumps(esquema)
+
+
+def test_abrir_trae_las_dos_herramientas(datos, lector):
+    s, sesion, _ = datos
+    sim = ClienteSimulado([_texto()])
+    agente = AgentePaciente.abrir(s, sesion.paciente_id, ClienteLLM(sim), lector=lector)
+    agente.responder("hola")
+    nombres = [t["function"]["name"] for t in sim.pedidos[0]["tools"]]
+    assert nombres == ["consultar_prospecto", "verificar_medicamento_externo"]
+    assert "verificar_medicamento_externo" in system_prompt()

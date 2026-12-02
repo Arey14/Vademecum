@@ -228,6 +228,7 @@ class LectorVademecum:
         ruta = Path(db_path) if db_path else GRAPH_DB_PATH
         if not ruta.exists():
             raise FileNotFoundError(f"No existe la base del vademécum en {ruta}. Ver README (make graph).")
+        self.ruta = ruta  # la usa también verificar_medicamento_externo (misma base)
         self._uri = f"{ruta.resolve().as_uri()}?mode=ro"
 
     def _fila(self, sql: str, params: tuple, columnas: tuple[str, ...]) -> dict[str, str] | None:

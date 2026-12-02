@@ -34,6 +34,8 @@ from typing import Callable
 from sqlmodel import Session
 
 from src.agents.contexto_paciente import SesionPaciente, abrir_sesion_paciente, esquema_paciente
+from src.agents.medicamento_externo import HERRAMIENTA as DEF_VERIFICAR_EXTERNO
+from src.agents.medicamento_externo import verificar_medicamento_externo
 from src.agents.prospecto import HERRAMIENTA as DEF_CONSULTAR_PROSPECTO
 from src.agents.prospecto import ConsultaInvalida, LectorVademecum, consultar_prospecto
 from src.llm.cliente import ClienteLLM, ErrorLLM, Respuesta
@@ -154,7 +156,13 @@ def herramientas_del_paciente(session: Session, sesion: SesionPaciente,
     def _consultar_prospecto(args: dict) -> dict:
         return consultar_prospecto(session, sesion, args.get("medicacion_id"), args.get("seccion"), lector)
 
-    return [Herramienta(DEF_CONSULTAR_PROSPECTO, _consultar_prospecto)]
+    def _verificar_externo(args: dict) -> dict:
+        return verificar_medicamento_externo(session, sesion, args.get("texto"), db_path=lector.ruta)
+
+    return [
+        Herramienta(DEF_CONSULTAR_PROSPECTO, _consultar_prospecto),
+        Herramienta(DEF_VERIFICAR_EXTERNO, _verificar_externo),
+    ]
 
 
 def _ejecutar(herramientas: dict[str, Herramienta], nombre: str, args: dict | None) -> tuple[dict, bool]:
