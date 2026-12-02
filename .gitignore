@@ -38,3 +38,4 @@ data/synthetic/
 ~$*
 logs/casos_*
 docs/prueba_groq.db
+logs/h1_*
