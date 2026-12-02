@@ -208,3 +208,9 @@ def test_abrir_trae_las_dos_herramientas(datos, lector):
     nombres = [t["function"]["name"] for t in sim.pedidos[0]["tools"]]
     assert nombres == ["consultar_prospecto", "verificar_medicamento_externo"]
     assert "verificar_medicamento_externo" in system_prompt()
+
+
+def test_prompt_pide_consultar_cada_medicamento_antes_de_nombrarlo():
+    p = system_prompt()  # P-16
+    assert "consultá esa sección del prospecto de cada uno antes de nombrarlo" in p
+    assert '<ejemplo id="E10"' in p

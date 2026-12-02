@@ -2,6 +2,8 @@
 Ejemplos de uso de herramientas del agente del paciente — v1.3 (01/12/2026): R-11 + modo de toma (P-10 a P-13).
 v1.3: E3 ya no usa `crear_recordatorio` (B4); muestra cómo responder sin esa herramienta.
 v1.4: E2 con el resultado real de `verificar_medicamento_externo` (B3) y E9, un nombre ambiguo.
+v1.5: E10, un síntoma que puede venir de varios medicamentos: consulta el prospecto de cada uno (P-16).
+E10 usa los textos de la base (reacciones_adversas). No repite ningún caso de CASOS_AGENTE_PACIENTE.md.
 Se agregan al final del system prompt dentro de <ejemplos>. Muestran cuándo usar cada
 herramienta, no frases para copiar. Los resultados de herramientas están abreviados.
 Paciente de ejemplo: SINTROM (acenocumarol) 08:00 y 20:00; ENALAPRIL 10 (enalapril) 08:00;
@@ -71,6 +73,15 @@ Paciente: y un actron puedo?
  → {"estado": "ambiguo", "motivo": "varias_opciones", "opciones": [{"nombre": "ACTRON GEL", "principios_activos": ["Ibuprofeno"]}, {"nombre": "ACTRON® FLEX", "principios_activos": ["Clorzoxazona", "Ibuprofeno"]}, …],
     "en_comun": {"principios_activos": ["Ibuprofeno"], "interacciones": [{"principio_activo": "Ibuprofeno", "con": "SINTROM", "principio_existente": "Acenocumarol"}], …}}]
 Asistente: Todos los Actron tienen ibuprofeno, y en la información que tengo figura una interacción entre el ibuprofeno y tu Sintrom. Así que, sea cual sea, consultalo antes con tu médico. Si querés, decime cuál Actron es (por ejemplo, el gel o el Flex) y me fijo si tiene algo más.
+</ejemplo>
+
+<ejemplo id="E10" tema="un síntoma que puede venir de varios medicamentos">
+Paciente: hace unos dias ando con nauseas, puede ser por alguno de mis remedios?
+[consultar_prospecto(medicacion_id="med:1", seccion="efectos_adversos") → "…En forma aislada, se han descripto trastornos gastrointestinales…"
+ consultar_prospecto(medicacion_id="med:2", seccion="efectos_adversos") → "En general son leves y transitorias. … En raras ocasiones … náuseas…"
+ consultar_prospecto(medicacion_id="med:3", seccion="efectos_adversos") → "En forma ocasional se pueden presentar trastornos digestivos; epigastralgias, náuseas…"
+ consultar_prospecto(medicacion_id="med:4", seccion="efectos_adversos") → "…Pueden aparecer constipación, mareos, cefaleas…"]
+Asistente: Revisé los prospectos de tus cuatro medicamentos. Las náuseas figuran como un efecto ocasional del Alenato y como un efecto raro del Enalapril; en el del Sintrom aparecen, en casos aislados, molestias digestivas. En el del Reliverán no figuran. Con esto no se puede saber si vienen de alguno de ellos, así que comentáselo a tu médico, y no dejes ninguno por tu cuenta. Si vomitás sangre, andá a la guardia o llamá al 107 o al 911.
 </ejemplo>
 
 </ejemplos>
