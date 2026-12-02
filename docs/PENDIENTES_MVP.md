@@ -103,10 +103,10 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
 | E1 | Generar la cohorte sintética fija (semilla registrada) y balancear la tasa de interacciones · **Hecho (02/12)**: `make cohorte` genera 60 pacientes con semilla 7 y 30 días (37 dev / 23 test, 117 eventos, 51 de automedicación). La tasa con interacción quedó en 0,70: es alta, pero no afecta a H2 ni a H3. Se balancea solo si H1 la usa | PLAN §5.3, MODELO_DATOS §10 | MVP | — | P3 |
-| E2 | H3: precisión, recall y F1 del extractor contra `gt_evento` · **Script hecho (02/12)**: `make eval-eventos`, contra un baseline de reglas + buscador. **Falta correrlo con el modelo** en dev | H3 | MVP | D1, E1 | P3 |
-| E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada · **Hecho (02/12), borrador**: 24 mensajes escritos a mano con su verdad en `data/casos/eventos_dificiles.jsonl` (abreviaturas, negaciones, varios medicamentos, typos, inyección de instrucciones) y `make eval-eventos-dificiles`. Con estos mensajes el baseline de reglas baja a 71 % en tipo, 46 % en sustancia y 19 % en síntoma. **Falta:** que P2 revise las etiquetas y correrlo con el modelo | H3 | MVP | E2 | P3 · P2 (revisión) |
+| E2 | H3: precisión, recall y F1 del extractor contra `gt_evento` · **Script hecho (02/12)**: `make eval-eventos`, contra un baseline de reglas + buscador. **Falta correrlo con el modelo** en dev: lo corre P1 en la 3090 (INSTRUCTIVO_GPU §8b) | H3 | MVP | D1, E1 | P3 (script) · P1 (corrida) |
+| E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada · **Hecho (02/12), borrador**: 24 mensajes escritos a mano con su verdad en `data/casos/eventos_dificiles.jsonl` (abreviaturas, negaciones, varios medicamentos, typos, inyección de instrucciones) y `make eval-eventos-dificiles`. Con estos mensajes el baseline de reglas baja a 71 % en tipo, 46 % en sustancia y 19 % en síntoma. **Falta:** que P2 revise las etiquetas, y la corrida con el modelo, que hace P1 (§8b) | H3 | MVP | E2 | P3 · P2 (revisión) · P1 (corrida) |
 | E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación | H1 | MVP | B5 | P2 · P3 |
-| E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo · **Script hecho (02/12)**: `make eval-resumen`. Mide el error de la adherencia, porcentajes e ids inventados, la cobertura de eventos y si pasa la verificación. **Falta correrlo con el modelo** en dev | H2 | MVP | C3, E1 | P3 |
+| E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo · **Script hecho (02/12)**: `make eval-resumen`. Mide el error de la adherencia, porcentajes e ids inventados, la cobertura de eventos y si pasa la verificación. **Falta correrlo con el modelo** en dev: lo corre P1 en la 3090 (INSTRUCTIVO_GPU §8b) | H2 | MVP | C3, E1 | P3 (script) · P1 (corrida) |
 | E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` | H4, D-27 | MVP | A5 | P1 |
 | E6 | Corrida final **sobre test**, una sola vez, con el código congelado | PLAN §5 | MVP | E2 a E5 | P1 |
 | E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) · **Hecho (02/12)**: `make eval-cohorte`, sin errores de validez. La adherencia verdadera media es 0,587 y la registrada 0,538. Texto de la slide en [SLIDE_DATOS_SINTETICOS.md](SLIDE_DATOS_SINTETICOS.md) | Consigna "datos sintéticos" | MVP | E1 | P3 |
@@ -167,9 +167,9 @@ Todos: A3, E8, H4, I2, I5.
 
 | Persona | Hecho | Falta (MVP) |
 |---|---|---|
-| **P1** | — (sin novedades en el repo) | **Mergear #7 a #11** (§0), A2 (llama-server y Tailscale), A4, A5, E5, E6 |
+| **P1** | — (sin novedades en el repo) | **Mergear #7 a #11** (§0), A2 (llama-server y Tailscale), A4 con `make eval-casos`, **las corridas de dev de E2, E2b y E4** (INSTRUCTIVO_GPU §8b), A5, E5, E6 |
 | **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5: revisar `agente_dev.jsonl` y escribir los casos de test · revisar las etiquetas de E2b · E3 |
-| **P3** | A1 (PR), B5 (script y JSONL), C3, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 | Abrir el PR de `feat/seguimiento-llm` · **correr en dev, con Groq o la 3090: `eval-eventos`, `eval-eventos-dificiles`, `eval-resumen` y `eval-casos`** · C4 si llegamos |
+| **P3** | A1 (PR), B5 (script y JSONL), C3, D1, E1, E2, E2b, E4, E7 (con slide), H2, I4 | Abrir el PR de `feat/seguimiento-llm` · con los JSON de `data/eval/` que pase P1, armar las slides de resultados de H2 y H3 · C4 si llegamos |
 | **P4** | — (sin novedades en el repo) | B6, C1, C2 (con el resumen), F1, H1, I1, I3 |
 
 ## 5. Si son tres personas

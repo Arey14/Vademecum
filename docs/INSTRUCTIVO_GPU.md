@@ -176,6 +176,49 @@ Poner en `LLM_WATTS` el consumo de la GPU mientras responde, más ~100 W del res
 
 **Elegir el modelo (A4)** cuando estén el loop del agente (B1) y el script de casos (B5): correr los casos de desarrollo con cada candidato. Quien lleve los criterios de los casos (P2 en PENDIENTES_MVP.md) los revisa: que no mencione dosis, que llame a la herramienta correcta, que se quede en el prospecto y que escriba en rioplatense con vos. Si empatan, el más rápido.
 
+## 8b. Correr las evaluaciones en dev (A4, B5, E2, E2b, E4)
+
+Los scripts están en la rama `feat/seguimiento-llm`, que ya incluye el cliente (#7) y el loop del agente (#8 a #11). Hasta que se mergee, usá esa rama:
+
+```bash
+git fetch https://github.com/GermanSamartino/Vademecum.git feat/seguimiento-llm:feat/seguimiento-llm
+git checkout feat/seguimiento-llm
+pip install -r requirements.txt
+make test                 # todo en verde (343 tests); no llama al modelo
+make cohorte              # genera la cohorte fija: 60 pacientes, semilla 7 (unos segundos)
+```
+
+Con `llama-server` levantado y el `.env` del §5 (`LLM_MODO=local`).
+
+**1. Elegir el modelo (A4).** Correr los casos del agente con cada candidato. Antes de cada corrida, cambiá `LLM_MODELO` en el `.env`:
+
+```bash
+make eval-casos           # 11 casos: el agente y el mismo modelo sin herramientas
+```
+
+Deja dos archivos en `data/eval/`:
+- `casos_agente_<fecha>.json`, con los chequeos automáticos por caso.
+- `casos_agente_<fecha>.md`, con cada respuesta al lado de su "debe / no debe", para que P2 lo revise a mano.
+
+Gana el modelo que pase más chequeos y mejor revisión. Si empatan, el más rápido (§8).
+
+**2. Con el modelo elegido, el resto de las evaluaciones de dev:**
+
+```bash
+make eval-eventos             # H3: extractor sobre los 74 mensajes de dev (LLM vs reglas)
+make eval-eventos-dificiles   # H3: los 24 mensajes escritos a mano
+make eval-resumen             # H2: 10 pacientes, resumen con digest vs historial crudo
+```
+
+Cada una imprime las métricas y guarda un JSON en `data/eval/`. **Pasale todo `data/eval/` a P3** (por Drive o por el grupo, no se sube al repo): con eso se arman las slides de resultados.
+
+**No correr nada con `--split test` ni con `agente_test.jsonl`.** Eso se hace una sola vez, en E6, con el código congelado.
+
+Si algo falla:
+- `LLM_MODO=simulado: configurá local o groq`: falta el `.env` del §5.
+- `No existe data/synthetic/...`: falta `make cohorte`.
+- Muchas fallas de JSON en `eval-eventos`: anotá qué modelo era y avisale a P3, que hay que ajustar el prompt.
+
 ## 9. El día de la presentación (jueves 3/12)
 
 - [ ] La noche anterior: dejar la PC prendida, **sin suspensión** (en Ubuntu: Configuración → Energía → Suspensión automática: desactivada).
