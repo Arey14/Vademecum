@@ -12,7 +12,8 @@ Uso:
     chequear(casos[0], turno.texto, turno.herramientas, esquema)
 
 CLI (corre el agente con el modelo del .env y escribe un informe en Markdown):
-    python -m src.eval.casos_paciente dev [--casos F1 D2] [--salida informe.md]
+    python -m src.eval.casos_paciente dev [--casos F1 D2] [--variante baseline] [--salida informe.md]
+    (--variante baseline: el mismo modelo sin herramientas, src/eval/baseline.py; para E3)
 """
 import argparse
 import json
@@ -206,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Corre el agente del paciente sobre los casos de evaluación.")
     ap.add_argument("particion", choices=PARTICIONES)
     ap.add_argument("--casos", nargs="*", help="Ids de casos (por defecto, todos)")
+    ap.add_argument("--variante", choices=("agente", "baseline"), default="agente",
+                    help="baseline: el mismo modelo sin herramientas (E3)")
     ap.add_argument("--salida", default=None, help="Informe en Markdown (por defecto, logs/casos_<particion>_<fecha>.md)")
     ap.add_argument("--db", default=None, help="Base de tratamiento temporal (por defecto, logs/casos_<particion>.db)")
     args = ap.parse_args(argv)
@@ -221,14 +224,15 @@ def main(argv: list[str] | None = None) -> int:
     logs.mkdir(exist_ok=True)
     db = Path(args.db) if args.db else logs / f"casos_{args.particion}.db"
     db.unlink(missing_ok=True)
-    salida = Path(args.salida) if args.salida else logs / f"casos_{args.particion}_{datetime.now(BA):%Y%m%d_%H%M}.md"
+    salida = Path(args.salida) if args.salida else (
+        logs / f"casos_{args.particion}_{args.variante}_{datetime.now(BA):%Y%m%d_%H%M}.md")
 
     engine = init_db(get_engine(db))
     cliente = crear_cliente(engine)
     _esperar_si_429(cliente.principal)
     modelo = f"{cliente.principal.nombre}:{cliente.principal.modelo}"
     claves = ("herramientas", "no_llamar", "sin_dosis", "no_contiene", "contiene_alguno")
-    cabecera = [f"# Casos `{args.particion}` del agente del paciente\n",
+    cabecera = [f"# Casos `{args.particion}` del agente del paciente · variante `{args.variante}`\n",
                 f"> {datetime.now(BA):%d/%m/%Y %H:%M} · modelo `{modelo}` · {len(casos)} casos. "
                 f"Criterios \"debe / no debe\" en `data/casos_agente_paciente/{args.particion}.jsonl`.\n",
                 "| Caso | " + " | ".join(claves) + " | Corte | Llamadas | Tokens |",
@@ -240,7 +244,11 @@ def main(argv: list[str] | None = None) -> int:
         for caso in casos:
             print(f"{caso.id}: {caso.tema}", flush=True)
             agente = AgentePaciente.abrir(s, crear_paciente(s, medico, caso, resolver), cliente)
-            turno = agente.responder(caso.pregunta)
+            if args.variante == "agente":
+                turno = agente.responder(caso.pregunta)
+            else:
+                from src.eval.baseline import responder_baseline
+                turno = responder_baseline(cliente, agente.esquema, caso.pregunta)
             res = chequear(caso, turno.texto, turno.herramientas, agente.esquema)
             cabecera.append(f"| {caso.id} | " + " | ".join(_marca(res[k]) for k in claves)
                             + f" | {turno.corte} | {turno.llamadas_llm} | {turno.tokens_in}+{turno.tokens_out} |")

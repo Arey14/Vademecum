@@ -84,7 +84,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 |---|---|---|---|---|---|
 | E1 | Generar la cohorte sintética fija (semilla registrada) y balancear la tasa de interacciones | PLAN §5.3, MODELO_DATOS §10 | MVP | — | P3 |
 | E2 | H3: precisión, recall y F1 del extractor contra `gt_evento`; baseline: el mismo modelo sin schema | H3 | MVP | D1, E1 | P3 |
-| E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación | H1 | MVP | B5 | P2 · P3 |
+| E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación · **Armado (02/12)**: benchmark de alertas con marcas (dev 12, test 24; respuesta correcta de la base), baseline sin tools (`src/eval/baseline.py`), juez LLM y métricas (`src/eval/alertas_h1.py`); casos de dev con `--variante baseline`. Ver [EVAL_H1.md](EVAL_H1.md). **Falta la corrida completa** (≈ 350.000 tokens: 3090 o dos días de Groq). Rama `feat/e3-h1-agente-vs-baseline` | H1 | MVP | B5 | P2 · P3 |
 | E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo | H2 | MVP | C3, E1 | P3 |
 | E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` | H4, D-27 | MVP | A5 | P1 |
 | E6 | Corrida final **sobre test**, una sola vez, con el código congelado | PLAN §5 | MVP | E2 a E5 | P1 |
