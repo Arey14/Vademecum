@@ -1,8 +1,23 @@
 # Pendientes hasta el MVP y reparto del trabajo
 
-> **Estado al 01/12/2026** sobre `main` (`27b80b7`, con el PR 6) más la rama `feat/cliente-llm` (cliente de LLM y decisión D-27). Presentación: **jueves 3/12**.
+> **Estado al 02/12/2026 (mediodía).** `main` sigue en `27b80b7` (PR 6). Lo nuevo está en PRs abiertos, todavía sin mergear (ver §0). Presentación: **jueves 3/12**.
 > Fuentes: [PLAN.md](PLAN.md) §3, §5, §6, §9 y §12 · [HALLAZGOS.md](HALLAZGOS.md) · [MODELO_DATOS.md](MODELO_DATOS.md) §9 · [AGENTE_PACIENTE.md](AGENTE_PACIENTE.md) · [CASOS_AGENTE_PACIENTE.md](CASOS_AGENTE_PACIENTE.md) ("Para decidir").
 > El reparto es una **propuesta**: cada uno puede cambiar tareas, pero que cada ID tenga un solo responsable.
+
+## 0. PRs abiertos y orden de merge (02/12)
+
+Hay que mergearlos **en este orden y sin squash**, porque cada uno se apoya en el anterior. Probado: con los seis juntos pasan los 341 tests, y el único conflicto es el CHANGELOG (se resuelve dejando las dos entradas).
+
+| Orden | PR | Rama | Qué trae | Tareas |
+|---|---|---|---|---|
+| 1 | [#7](https://github.com/Arey14/Vademecum/pull/7) | `feat/cliente-llm` | Cliente de LLM (local + Groq), D-27, este archivo e instructivo GPU | A1 |
+| 2 | [#8](https://github.com/Arey14/Vademecum/pull/8) | `feat/b4-sin-crear-recordatorio` | Prompt sin `crear_recordatorio` | B4 |
+| 3 | [#9](https://github.com/Arey14/Vademecum/pull/9) | `feat/b2-dosis-como-tomarlo` | `tapar_dosis` en `como_tomarlo` | B2 |
+| 4 | [#10](https://github.com/Arey14/Vademecum/pull/10) | `feat/b1-loop-agente-paciente` | Loop del agente del paciente | B1 |
+| 5 | [#11](https://github.com/Arey14/Vademecum/pull/11) | `feat/b3-verificar-medicamento-externo` | Tool T3 `verificar_medicamento_externo` | B3 |
+| 6 | (a abrir) | `feat/seguimiento-llm` | Extractor, resumen previo, scripts de evaluación, Makefile | C3, D1, E1, E2, E4, E7, H2, I4 |
+
+#10 y #11 ya incluyen los commits de #7. Si se mergean antes, #7 queda vacío y se cierra solo.
 
 ## 1. Qué ya está hecho
 
@@ -16,9 +31,14 @@
 | Formulario del médico con chequeo de duplicidad e interacciones (M1, parte de M6) | `pacientes.py`, `esquema.py`, `src/ui/esquema_views.py` |
 | Agente del paciente: system prompt, ejemplos, tool `consultar_prospecto` (parte de M7 y M11) | `src/agents/` |
 | 9 casos semilla para evaluar el agente | `CASOS_AGENTE_PACIENTE.md` |
-| Cliente de LLM: simulado, llama.cpp local, Groq de respaldo, trazas en `LlmRun` | `src/llm/` (rama `feat/cliente-llm`) |
+| Cliente de LLM: simulado, llama.cpp local, Groq de respaldo, trazas en `LlmRun` | `src/llm/` (PR #7) |
+| Loop del agente del paciente con `consultar_prospecto` y `verificar_medicamento_externo`, dosis tapadas | `src/agents/agente_paciente.py`, `medicamento_externo.py` (PRs #8 a #11) |
+| Salida estructurada con verificación y reintento | `src/llm/estructurado.py` (`feat/seguimiento-llm`) |
+| Extractor de eventos (LLM + buscador) y baseline de reglas | `src/seguimiento/extractor.py` (`feat/seguimiento-llm`) |
+| Resumen previo verificado (ids y porcentajes) y baseline con historial crudo | `src/seguimiento/resumen.py` (`feat/seguimiento-llm`) |
+| Cohorte fija (60 pacientes, semilla 7, 30 días) y scripts de evaluación E2, E4, E7; `Makefile` | `src/evaluacion/`, `make cohorte` (`feat/seguimiento-llm`) |
 
-**Lo que falta en una frase:** el LLM todavía no hace nada en el sistema (no hay loop del agente, ni extractor, ni resúmenes), falta la agenda y el panel del médico, y no hay ninguna evaluación corrida.
+**Lo que falta en una frase:** mergear los PRs, levantar el modelo en la 3090 y elegirlo, la parte de UI (agenda, chat, panel del médico con el resumen), el script de casos del agente (B5) y **correr todas las evaluaciones con un modelo real**: hasta ahora solo corrieron con el modo simulado y el baseline de reglas.
 
 ## 2. Qué es "MVP cerrado" para el 3/12
 
@@ -41,7 +61,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
-| A1 | Subir la rama `feat/cliente-llm`, abrir el PR y mergearlo | D-27 | MVP | — | P3 (PR) · P1 (merge) |
+| A1 | Subir la rama `feat/cliente-llm`, abrir el PR y mergearlo · **PR #7 abierto (01/12), falta el merge**: sin esto no entra nada de lo que usa el LLM (ver §0) | D-27 | MVP | — | P3 (PR) · P1 (merge) |
 | A2 | Levantar `llama-server` en la 3090 y dar acceso al grupo por Tailscale | D-27 | MVP | A1 | P1 |
 | A3 | Una key de Groq por integrante, en su `.env` (para desarrollar sin depender de la PC) | D-27 | MVP | — | Todos |
 | A4 | Elegir el modelo: correr los casos del agente con los candidatos (gpt-oss-20b, gpt-oss-120b, Qwen ~27B) | D-27, PLAN §12 | MVP | A2, B1, B5 | P1 (corre) · P2 (criterios) |
@@ -51,11 +71,11 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
-| B1 | Loop del agente: llamar al modelo, ejecutar tools, devolver resultados; límites de AGENTE_PACIENTE §4 (4 tools por turno, largo del mensaje, turnos); el texto del paciente va marcado como dato (D-22) | M7, M12 | MVP | A1 | P2 |
-| B2 | Tapar las dosis en el código de `como_tomarlo` (hoy 145 de 339 textos traen una dosis y solo las frena el prompt) | P-4, problema detectado | MVP | — | P2 |
-| B3 | Tool T3 `verificar_medicamento_externo` (buscador + `chequear_contra_esquema`), que el prompt ya nombra | P-5, M6 | MVP | — | P2 |
-| B4 | Sacar `crear_recordatorio` del prompt y de los ejemplos hasta que exista el `.ics` | Problema detectado | MVP | — | P2 |
-| B5 | Pasar los casos a JSONL con esquema cargable, script que corra el agente y el baseline sin tools, chequeos automáticos; escribir 6 a 10 casos más para **test** | CASOS "Para decidir" 4, PLAN §5 | MVP | B1 | P2 (casos) · P3 (script) |
+| B1 | Loop del agente: llamar al modelo, ejecutar tools, devolver resultados; límites de AGENTE_PACIENTE §4 (4 tools por turno, largo del mensaje, turnos); el texto del paciente va marcado como dato (D-22) · **Hecho (01/12)**: `src/agents/agente_paciente.py` (`AgentePaciente`, CLI `python -m src.agents.agente_paciente <ID> --traza`), rama `feat/b1-loop-agente-paciente`. T3 (B3) se suma como una `Herramienta` más | M7, M12 | MVP | A1 | P2 |
+| B2 | Tapar las dosis en el código de `como_tomarlo` (hoy 145 de 339 textos traen una dosis y solo las frena el prompt) · **Hecho (01/12)**: `tapar_dosis` reemplaza cantidades y frecuencias por `[dosis]` y `[frecuencia]` (eran 175 de 421 frases), rama `feat/b2-dosis-como-tomarlo` | P-4, problema detectado | MVP | — | P2 |
+| B3 | Tool T3 `verificar_medicamento_externo` (buscador + `chequear_contra_esquema`), que el prompt ya nombra · **Hecho (01/12)**: `src/agents/medicamento_externo.py`, sumada al loop. Devuelve duplicidades, interacciones (sin severidad ni monografía) y sin información; si el nombre es ambiguo, pregunta cuál y verifica lo que comparten todas las opciones (P-15). Prompt v2.4, E2 y E9. Rama `feat/b3-verificar-medicamento-externo` | P-5, M6 | MVP | — | P2 |
+| B4 | Sacar `crear_recordatorio` del prompt y de los ejemplos hasta que exista el `.ics` · **Hecho (01/12)**: prompt v2.3 y E3 sin la herramienta; si piden una alarma, el agente dice que todavía no puede (P-14), rama `feat/b4-sin-crear-recordatorio` | Problema detectado | MVP | — | P2 |
+| B5 | Pasar los casos a JSONL con esquema cargable, script que corra el agente y el baseline sin tools, chequeos automáticos; escribir 6 a 10 casos más para **test** · **Desbloqueado**: el loop (B1) está en #10. El script va en `src/evaluacion/casos_agente.py`, con el mismo formato de informe que E2 y E4 | CASOS "Para decidir" 4, PLAN §5 | MVP | B1 | P2 (casos) · P3 (script) |
 | B6 | Chat del paciente en la UI (sobre la vista "Paciente: mi tratamiento") | M7 | MVP | B1 | P4 |
 | B7 | Pasar las decisiones P-1 a P-13 a PLAN §11 | Prolijidad | Si llegamos | — | P2 |
 
@@ -64,10 +84,10 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
 | C1 | Agenda del paciente con ☑ (usa `service.registrar_toma`). Hoy no hay dónde registrar tomas, y P-6 dice que se registran solo ahí | M3, P-6 | MVP | — | P4 |
-| C2 | Panel del médico: adherencia (global, por franja, por medicamento), eventos y alertas, a partir de `digest_periodo` | M5, PLAN §2 | MVP | — | P4 |
-| C3 | Resumen previo a la consulta con el LLM sobre `digest_periodo`, guardado en `Resumen` con sus `hechos_fuente` | M9 | MVP | A1 | P3 |
+| C2 | Panel del médico: adherencia (global, por franja, por medicamento), eventos y alertas, a partir de `digest_periodo`. Incluye un botón **"Generar resumen previo"** que llama a `generar_resumen_previo(session, crear_cliente(engine), medico, paciente_id)` y muestra `resumen.contenido` | M5, M9, PLAN §2 | MVP | — | P4 |
+| C3 | Resumen previo a la consulta con el LLM sobre `digest_periodo`, guardado en `Resumen` con sus `hechos_fuente` · **Hecho (02/12)**: `src/seguimiento/resumen.py`. Verifica que existan los ids citados y que los porcentajes coincidan con los calculados, con un reintento si falla. Falta probarlo con un modelo real | M9 | MVP | A1 | P3 |
 | C4 | Resumen posterior a la consulta para el paciente, sobre `diff_medicacion` | M10 | Si llegamos | C3 | P3 |
-| C5 | Exportación `.ics` de tomas y próxima consulta (y después T2 `crear_recordatorio`) | M4, MODELO_DATOS §9 | Si llegamos | C1 | P4 |
+| C5 | **Recordatorios (tarea libre, para quien tenga tiempo):** (1) exportación `.ics` de las tomas y de la próxima consulta desde la agenda; (2) la herramienta T2 `crear_recordatorio` del agente (diseño en AGENTE_PACIENTE §3 y P-8): agregarla como una `Herramienta` en `src/agents/agente_paciente.py`, volver a poner la sección `<recordatorios>` del prompt v2.2 y el ejemplo E3 original (historia de git), y sacar el aviso de P-14 | M4, MODELO_DATOS §9, P-14 | Si llegamos | C1 | Libre |
 | C6 | Control del máximo diario de las tomas a demanda | MODELO_DATOS §9 | Próximo paso | — | — |
 | C7 | Pautas semanales y mensuales (risedronato, alendronato, metotrexato) | CASOS "Para decidir" 2 | Próximo paso | — | — |
 
@@ -75,20 +95,21 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
-| D1 | Extractor: texto libre → evento estructurado (tipo, medicamento resuelto con el buscador, síntoma), validado con Pydantic | M8, H3 | MVP | A1 | P3 |
-| D2 | En la UI, "Agregar algo que tomé" → extractor → chequeo contra el esquema → alerta | M8, S2 | Si llegamos | D1, C1 | P4 |
+| D1 | Extractor: texto libre → evento estructurado (tipo, medicamento resuelto con el buscador, síntoma), validado con Pydantic · **Hecho (02/12)**: `src/seguimiento/extractor.py`. Para la UI, `procesar_evento(session, cliente, evento)` actualiza el `EventoPaciente` (tipo, producto y `requiere_confirmacion` si el nombre es ambiguo) | M8, H3 | MVP | A1 | P3 |
+| D2 | En la UI, "Agregar algo que tomé" → guardar `EventoPaciente` → `procesar_evento` → chequeo contra el esquema → alerta | M8, S2 | Si llegamos | D1, C1 | P4 |
 
 ### E. Evaluación (25 % de la nota)
 
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
-| E1 | Generar la cohorte sintética fija (semilla registrada) y balancear la tasa de interacciones | PLAN §5.3, MODELO_DATOS §10 | MVP | — | P3 |
-| E2 | H3: precisión, recall y F1 del extractor contra `gt_evento`; baseline: el mismo modelo sin schema | H3 | MVP | D1, E1 | P3 |
+| E1 | Generar la cohorte sintética fija (semilla registrada) y balancear la tasa de interacciones · **Hecho (02/12)**: `make cohorte` genera 60 pacientes con semilla 7 y 30 días (37 dev / 23 test, 117 eventos, 51 de automedicación). La tasa con interacción quedó en 0,70: es alta, pero no afecta a H2 ni a H3. Se balancea solo si H1 la usa | PLAN §5.3, MODELO_DATOS §10 | MVP | — | P3 |
+| E2 | H3: precisión, recall y F1 del extractor contra `gt_evento` · **Script hecho (02/12)**: `make eval-eventos`, contra un baseline de reglas + buscador. **Falta correrlo con el modelo** en dev | H3 | MVP | D1, E1 | P3 |
+| E2b | **Nuevo (hallazgo 02/12):** con los textos de plantillas, el baseline de reglas acierta el 100 % del tipo y del síntoma, así que H3 no muestra nada. Hay que escribir 20 a 30 mensajes más difíciles (coloquiales, con varios medicamentos, negaciones, "la pastilla de la presión") con su verdad, y sumarlos a E2 | H3 | MVP | E2 | P3 (script) · P2 (textos) |
 | E3 | H1: agente contra el mismo modelo sin tools, en los casos y en consultas con marcas argentinas; cobertura y alucinación | H1 | MVP | B5 | P2 · P3 |
-| E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo | H2 | MVP | C3, E1 | P3 |
+| E4 | H2: hechos cubiertos e inventados del resumen previo, contra un LLM con el historial crudo · **Script hecho (02/12)**: `make eval-resumen`. Mide el error de la adherencia, porcentajes e ids inventados, la cobertura de eventos y si pasa la verificación. **Falta correrlo con el modelo** en dev | H2 | MVP | C3, E1 | P3 |
 | E5 | H4: costo y latencia por tarea, local contra Groq con el mismo modelo, desde `LlmRun` | H4, D-27 | MVP | A5 | P1 |
 | E6 | Corrida final **sobre test**, una sola vez, con el código congelado | PLAN §5 | MVP | E2 a E5 | P1 |
-| E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) | Consigna "datos sintéticos" | MVP | E1 | P3 |
+| E7 | Reportar la evaluación del generador (`validacion.py`: validez, diversidad, brecha de adherencia) · **Hecho (02/12)**: `make eval-cohorte`, sin errores de validez. La adherencia verdadera media es 0,587 y la registrada 0,538. Falta pasarlo a una slide | Consigna "datos sintéticos" | MVP | E1 | P3 |
 | E8 | Análisis de fallas: 10 a 15 errores comentados | Consigna 25 % | MVP | E6 | Todos |
 | E9 | Juez LLM calibrado contra personas (L5) | PLAN §6 | Próximo paso | — | — |
 
@@ -114,7 +135,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | ID | Tarea | Origen | Prioridad | Depende de | Resp. |
 |---|---|---|---|---|---|
 | H1 | README nuevo: instalación, `.env`, cómo correr la app, los tests y la evaluación; cifras medidas en lugar de promesas | H-10, H-12 | MVP | — | P4 |
-| H2 | Makefile (`setup`, `test`, `app`, `eval`) | H-10 | MVP | — | P3 |
+| H2 | Makefile (`setup`, `test`, `app`, `eval`) · **Hecho (02/12)**: también tiene `llm-prueba`, `cohorte` y `eval-*`. En Windows sin `make`, se corren los comandos de cada regla | H-10 | MVP | — | P3 |
 | H3 | Docker / `docker compose` (app + llama.cpp) | H-10 | Si llegamos | H2 | P1 |
 | H4 | Cada uno sube lo suyo por PR con su usuario (historia de git distribuida) | H-04 | MVP | — | Todos |
 
@@ -125,7 +146,7 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 | I1 | Presentación de 15 min con lo que pide la consigna: problema y usuarios, casos de uso, hipótesis y resultados, arquitectura con diagrama, áreas de profundización, evaluación sobre test, costos, limitaciones y próximos pasos | Consigna | MVP | E6 | P4 coordina; cada uno sus slides |
 | I2 | Relato del desarrollo: bloqueos, qué no funcionó, decisiones que cambiaron el rumbo (D-05, D-27, P-2), cómo usamos asistentes de IA | Consigna | MVP | — | Todos |
 | I3 | Revisión breve de mercado y literatura | Consigna | MVP | — | P4 |
-| I4 | "Qué hace el LLM y qué no" (PLAN §4) en una slide | D-06 | MVP | — | P3 |
+| I4 | "Qué hace el LLM y qué no" (PLAN §4) en una slide · **Texto hecho (02/12)**: [SLIDE_LLM_SI_NO.md](SLIDE_LLM_SI_NO.md), con notas para quien presenta | D-06 | MVP | — | P3 |
 | I5 | Ensayo general y preparación de la defensa individual (cada uno tiene que poder explicar todo el sistema) | Consigna | MVP | I1 | Todos |
 | I6 | PRD o informe escrito | D-08 | Si llegamos | — | — |
 
@@ -137,10 +158,19 @@ Responsables: **P1** = la persona con la PC con GPU · **P2**, **P3** y **P4** =
 |---|---|---|---|
 | **P1** (PC con GPU) | Infraestructura, modelo y corridas | A1 (merge), A2, A4, A5, E5, E6 | F2, H3 |
 | **P2** | Agente del paciente | B1, B2, B3, B4, B5 (casos), E3 | B7, G1 |
-| **P3** | LLM de seguimiento y evaluación | A1 (PR), B5 (script), C3, D1, E1, E2, E4, E7, H2, I4 | C4 |
-| **P4** | Interfaz, datos y presentación | B6, C1, C2, F1, H1, I1 (coordina), I3 | C5, D2, G2 |
+| **P3** | LLM de seguimiento y evaluación | A1 (PR), B5 (script), C3, D1, E1, E2, E2b, E4, E7, H2, I4 | C4 |
+| **P4** | Interfaz, datos y presentación | B6, C1, C2 (con el botón del resumen), F1, H1, I1 (coordina), I3 | C5, D2, G2 |
 
 Todos: A3, E8, H4, I2, I5.
+
+### Avance al 02/12, mediodía
+
+| Persona | Hecho | Falta (MVP) |
+|---|---|---|
+| **P1** | — (sin novedades en el repo) | **Mergear #7 a #11** (§0), A2 (llama-server y Tailscale), A4, A5, E5, E6 |
+| **P2** | B1, B2, B3, B4 (PRs #8 a #11) | B5 (casos en JSONL y casos de test), textos de E2b, E3 |
+| **P3** | A1 (PR), C3, D1, E1, E7, H2, I4 · scripts de E2 y E4 | Abrir el PR de `feat/seguimiento-llm` · B5 (script) · E2b · **correr E2 y E4 en dev con Groq o la 3090** · pasar E7 a una slide |
+| **P4** | — (sin novedades en el repo) | B6, C1, C2 (con el resumen), F1, H1, I1, I3 |
 
 ## 5. Si son tres personas
 
