@@ -9,7 +9,7 @@ Trabajo práctico **IA Agéntica (2026)**. El sistema une un **snapshot del [PR 
 
 **Interfaz:** aplicación Streamlit (`make app`) con cinco modos en el sidebar: flujo **médico–paciente** (indicación, seguimiento, agenda, agente, eventos) y **exploración del grafo** farmacológico (combinaciones, entidades, red de interacciones). Detalle en la sección **Ejecutar la aplicación** (más abajo).
 
-Alcance funcional: **[docs/PLAN.md](docs/PLAN.md)**. Ficha del corpus: **[docs/DATOS.md](docs/DATOS.md)**. Cliente LLM: **[docs/LLM.md](docs/LLM.md)**.
+Alcance funcional: **[docs/PLAN.md](docs/PLAN.md)**. Ficha del corpus: **[docs/DATOS.md](docs/DATOS.md)**. Cliente LLM: **[docs/LLM.md](docs/LLM.md)**. Mercado y literatura: **[docs/MERCADO_LITERATURA.md](docs/MERCADO_LITERATURA.md)**.
 
 ---
 
