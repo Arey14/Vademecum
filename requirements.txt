@@ -12,5 +12,8 @@ pydantic==2.14.3
 tzdata==2026.6
 rapidfuzz==3.14.6
 
+# Cliente de LLM (llama.cpp / Groq por API compatible con OpenAI)
+requests==2.34.2
+
 # Desarrollo
 pytest==9.2.0

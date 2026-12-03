@@ -408,6 +408,9 @@ def digest_periodo(
         {
             "id": f"evento:{e.id}", "fecha": _iso(e.fecha_evento, zona), "tipo": e.tipo.value,
             "texto": e.texto_original, "producto_ref": e.producto_ref,
+            # lo que resolvió el extractor (M8): principios activos y síntoma, si ya se procesó
+            "sustancias": (e.extraccion or {}).get("sustancias") or [],
+            "sintoma": ((e.extraccion or {}).get("extraido") or {}).get("sintoma"),
             "estado_revision": e.estado_revision.value,
         }
         for e in eventos
