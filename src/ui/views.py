@@ -12,6 +12,7 @@ from src.ui.graph_renderer import (
     COLOR_EDGE_CONTAINS, COLOR_EDGE_MANUFACTURED, COLOR_EDGE_INDICATED,
     COLOR_EDGE_INTERACTION, COLOR_EDGE_DANGER
 )
+from src.ui.theme import render_kv_list, render_section_header
 
 @st.cache_data(show_spinner=False)
 def load_all_entities():
@@ -50,14 +51,16 @@ def load_all_entities():
     return products, substances, laboratories, stats
 
 def render_combination_view():
-    st.markdown("### 💊 Evaluador de Combinaciones e Interacciones Medicamentosas")
-    st.markdown("Ingresa dos o más medicamentos para analizar visualmente la duplicidad de principios activos, interacciones directas y contraindicaciones.")
+    render_section_header(
+        "Evaluador de combinaciones e interacciones",
+        "Ingresá dos o más medicamentos para analizar la duplicidad de principios activos, interacciones directas y contraindicaciones.",
+    )
     
     products, _, _, _ = load_all_entities()
     
     # Presets
     preset = st.selectbox(
-        "💡 O selecciona un ejemplo predefinido:",
+        "Ejemplo predefinido (opcional):",
         options=[
             "Personalizado (Elegir medicamentos)",
             "3TC + 3-TC/AZT ELEA (Duplicidad de Lamivudina)",
@@ -79,20 +82,20 @@ def render_combination_view():
         default_selection = (matches_asp[:1] + matches_sin[:1]) if matches_asp and matches_sin else []
 
     selected_meds = st.multiselect(
-        "🔍 Busca y selecciona los medicamentos a evaluar:",
+        "Medicamentos a evaluar:",
         options=products,
         default=default_selection,
-        help="Escribe el nombre comercial del medicamento"
+        help="Escribí el nombre comercial del medicamento."
     )
     
     col_opt1, col_opt2 = st.columns(2)
     with col_opt1:
-        show_labs = st.checkbox("Mostrar Laboratorios Fabricantes", value=True)
+        show_labs = st.checkbox("Mostrar laboratorios fabricantes", value=True)
     with col_opt2:
-        show_pathologies = st.checkbox("Mostrar Patologías / Indicaciones", value=False)
+        show_pathologies = st.checkbox("Mostrar patologías e indicaciones", value=False)
         
     if not selected_meds:
-        st.info("👆 Selecciona al menos dos medicamentos para renderizar el subgrafo.")
+        st.info("Seleccioná al menos dos medicamentos para renderizar el subgrafo.")
         return
         
     res = evaluate_combination(selected_meds)
@@ -147,14 +150,14 @@ def render_combination_view():
             
             node_color = COLOR_DUPLICATE if is_dup else COLOR_SUSTANCIA
             node_shape = "star" if is_dup else "dot"
-            node_label = f"🚨 {ing} (DUPLICIDAD)" if is_dup else ing
+            node_label = f"{ing} (duplicado)" if is_dup else ing
             node_size = 26 if is_dup else 18
             
             # Fetch details for tooltip
             cur_details = next((d for d in res['ingredient_details'] if d['nombre'].lower() == ing.lower()), None)
             tooltip_html = f"<b>Principio Activo:</b> {ing}"
             if is_dup:
-                tooltip_html += "<br><span style='color:#EF4444; font-weight:bold;'>⚠️ ALERTA: Principio repetido en la combinación</span>"
+                tooltip_html += "<br><span style='color:#B93829; font-weight:600;'>Alerta: principio repetido en la combinación</span>"
             if cur_details:
                 if cur_details['accion_therapeutica']:
                     tooltip_html += f"<br><b>Acción:</b> {cur_details['accion_therapeutica']}"
@@ -188,41 +191,41 @@ def render_combination_view():
     for inter in res['interactions']:
         s1_id = f"Sust:{inter['sustancia_1']}"
         s2_id = f"Sust:{inter['sustancia_2']}"
-        inter_title = f"<b style='color:#F59E0B;'>⚠️ INTERACCIÓN DIRECTA:</b><br>{inter['detalle']}"
-        net.add_edge(s1_id, s2_id, label="⚠️ INTERACTÚA", title=inter_title, color=COLOR_EDGE_INTERACTION, width=4)
-        net.add_edge(s2_id, s1_id, label="⚠️ INTERACTÚA", title=inter_title, color=COLOR_EDGE_INTERACTION, width=4)
+        inter_title = f"<b style='color:#9A5B0B;'>Interacción directa:</b><br>{inter['detalle']}"
+        net.add_edge(s1_id, s2_id, label="Interactúa", title=inter_title, color=COLOR_EDGE_INTERACTION, width=4)
+        net.add_edge(s2_id, s1_id, label="Interactúa", title=inter_title, color=COLOR_EDGE_INTERACTION, width=4)
         
     html_graph = generate_network_html(net)
     
-    st.markdown("#### 🕸️ Subgrafo de la Combinación")
+    st.markdown("#### Subgrafo de la combinación")
     components.html(html_graph, height=640, scrolling=False)
     
     # Clinical Alerts Summary
     st.markdown("---")
-    st.markdown("### 📋 Informe Clínico y Farmacológico")
+    st.markdown("### Informe clínico y farmacológico")
     
     col_dup, col_inter = st.columns(2)
     
     with col_dup:
-        st.markdown("#### 1. Evaluación de Duplicidad de Principios")
+        st.markdown("#### Duplicidad de principios activos")
         if res['duplications']:
             for dup in res['duplications']:
-                st.error(f"🚨 **Alerta de Sobredosis / Duplicidad:** El principio activo **{dup['name']}** está presente en: *{', '.join(dup['products'])}*.")
+                st.error(f"**Alerta de duplicidad:** el principio activo **{dup['name']}** está presente en *{', '.join(dup['products'])}*.")
         else:
-            st.success("✅ No se detectaron duplicaciones de principios activos.")
+            st.success("No se detectaron duplicaciones de principios activos.")
             
     with col_inter:
-        st.markdown("#### 2. Interacciones Directas entre Fármacos")
+        st.markdown("#### Interacciones directas entre fármacos")
         if res['interactions']:
             for inter in res['interactions']:
-                st.warning(f"⚠️ **Interacción detectada:** {inter['sustancia_1']} ↔ {inter['sustancia_2']}\n\n**Detalle:** {inter['detalle']}")
+                st.warning(f"**Interacción detectada:** {inter['sustancia_1']} — {inter['sustancia_2']}\n\n**Detalle:** {inter['detalle']}")
         else:
-            st.success("✅ No se registraron interacciones cruzadas directas conocidas.")
+            st.success("No se registraron interacciones cruzadas directas conocidas.")
             
     # Precautions & Technical Sheets
-    with st.expander("🩺 Ver Precauciones y Contraindicaciones de cada Sustancia"):
+    with st.expander("Precauciones y contraindicaciones por sustancia"):
         for ing in res['ingredient_details']:
-            st.markdown(f"##### 💊 **{ing['nombre']}** (en {', '.join(ing['used_in'])})")
+            st.markdown(f"##### **{ing['nombre']}** (en {', '.join(ing['used_in'])})")
             if ing['accion_therapeutica']:
                 st.markdown(f"- **Acción Terapéutica:** {ing['accion_therapeutica']}")
             if ing['contraindicaciones']:
@@ -234,8 +237,10 @@ def render_combination_view():
             st.markdown("---")
 
 def render_entity_explorer_view():
-    st.markdown("### 🔍 Explorador de Entidades (Ego-Graph de 1 y 2 Saltos)")
-    st.markdown("Inspecciona cualquier entidad del Grafo (Medicamento, Sustancia o Laboratorio) para explorar su vecindario y relaciones.")
+    render_section_header(
+        "Explorador de entidades",
+        "Inspeccioná cualquier medicamento, sustancia o laboratorio del grafo en una vecindad de 1 o 2 saltos.",
+    )
     
     products, substances, laboratories, _ = load_all_entities()
     
@@ -301,7 +306,7 @@ def render_entity_explorer_view():
                     for inter_dest, inter_det in cur.fetchall()[:12]:
                         dest_id = f"Sust:{inter_dest}"
                         net.add_node(dest_id, label=inter_dest, title=f"<b>Sustancia:</b> {inter_dest}", color=COLOR_SUSTANCIA, shape="dot", size=14)
-                        net.add_edge(s_id, dest_id, label="⚠️ interactúa", title=inter_det[:250], color=COLOR_EDGE_INTERACTION, width=2)
+                        net.add_edge(s_id, dest_id, label="Interactúa", title=inter_det[:250], color=COLOR_EDGE_INTERACTION, width=2)
                         
     elif entity_type == "Principio Activo / Sustancia":
         cur.execute("SELECT nombre, accion_therapeutica, propiedades, indicaciones, dosificacion, reacciones_adversas, precauciones, interacciones, contraindicaciones FROM sustancias WHERE nombre = ?", (selected_name,))
@@ -334,7 +339,7 @@ def render_entity_explorer_view():
                 for dest_name, inter_det in cur.fetchall():
                     dest_id = f"Sust:{dest_name}"
                     net.add_node(dest_id, label=dest_name, title=f"<b>Principio:</b> {dest_name}", color=COLOR_SUSTANCIA, shape="dot", size=18)
-                    net.add_edge(s_id, dest_id, label="⚠️ interactúa", title=inter_det[:250], color=COLOR_EDGE_INTERACTION, width=3)
+                    net.add_edge(s_id, dest_id, label="Interactúa", title=inter_det[:250], color=COLOR_EDGE_INTERACTION, width=3)
                     
     elif entity_type == "Laboratorio Farmacéutico":
         cur.execute("SELECT nombre, url, direccion, ciudad, provincia, telefono FROM laboratorios WHERE nombre = ?", (selected_name,))
@@ -372,20 +377,20 @@ def render_entity_explorer_view():
     col_graph, col_card = st.columns([2, 1])
     
     with col_graph:
-        st.markdown(f"#### 🕸️ Red Vecina de: **{selected_name}**")
+        st.markdown(f"#### Red vecina de {selected_name}")
         html_graph = generate_network_html(net)
         components.html(html_graph, height=580, scrolling=False)
         
     with col_card:
-        st.markdown("#### 📄 Ficha Técnica")
-        for k, v in details_card.items():
-            if v:
-                st.markdown(f"**{k}:** {v}")
-                st.markdown("---")
+        st.markdown("#### Ficha técnica")
+        with st.container(border=True):
+            render_kv_list(details_card)
 
 def render_interaction_map_view():
-    st.markdown("### 🌐 Red Global de Interacciones Farmacológicas")
-    st.markdown("Explora la red densa de principios activos que presentan interacciones cruzadas documentadas.")
+    render_section_header(
+        "Red global de interacciones",
+        "Explorá la red densa de principios activos con interacciones cruzadas documentadas.",
+    )
     
     conn = get_connection()
     cur = conn.cursor()
@@ -448,14 +453,14 @@ def render_interaction_map_view():
             added_edges.add(edge_key)
             net.add_edge(f"Sust:{s1}", f"Sust:{s2}", title=f"<b>Interacción:</b><br>{det[:250]}...", color=COLOR_EDGE_INTERACTION, width=2)
             
-    st.info(f"📊 Mostrando **{len(filtered_substances)} principios activos** y **{len(added_edges)} relaciones de interacción**.")
+    st.info(f"Mostrando **{len(filtered_substances)} principios activos** y **{len(added_edges)} relaciones de interacción**.")
     
     html_graph = generate_network_html(net)
     components.html(html_graph, height=670, scrolling=False)
     
-    with st.expander("📋 Ver Tabla de Interacciones de la Red Seleccionada"):
+    with st.expander("Ver tabla de interacciones de la red seleccionada"):
         df_inter = pd.DataFrame([
             {"Sustancia 1": s1, "Sustancia 2": s2, "Detalle Clínico": det} 
             for s1, s2, det in interactions
         ])
-        st.dataframe(df_inter, use_container_width=True)
+        st.dataframe(df_inter, use_container_width=True, hide_index=True)

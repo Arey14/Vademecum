@@ -1,39 +1,38 @@
-import json
 from pyvis.network import Network
 
-# Node Styling Colors & Palettes
-COLOR_PRODUCT = "#3B82F6"      # Blue
-COLOR_LAB = "#10B981"          # Emerald
-COLOR_SUSTANCIA = "#06B6D4"    # Cyan
-COLOR_DUPLICATE = "#EF4444"    # Bright Red (Danger)
-COLOR_PATOLOGIA = "#8B5CF6"    # Purple
-COLOR_BACKGROUND = "#0F172A"   # Dark Slate Navy
-COLOR_TEXT = "#F8FAFC"         # Off-white
+# Node Styling Colors & Palettes (Hallmark Dose — light warm paper)
+COLOR_PRODUCT = "#C8E8D8"      # Soft pharmacy mint (dark label inside box)
+COLOR_LAB = "#2D6A8E"          # Slate-teal diamond
+COLOR_SUSTANCIA = "#147A58"    # Pharmacy green dot
+COLOR_DUPLICATE = "#B93829"    # Deep crimson star (danger)
+COLOR_PATOLOGIA = "#E2D9F3"    # Soft lavender ellipse (dark label inside)
+COLOR_BACKGROUND = "#FCFBF7"   # Warm white paper surface
+COLOR_TEXT = "#172621"         # Green-black ink
 
 # Edge Styling
-COLOR_EDGE_CONTAINS = "#64748B"
-COLOR_EDGE_MANUFACTURED = "#34D399"
-COLOR_EDGE_INDICATED = "#A78BFA"
-COLOR_EDGE_INTERACTION = "#F59E0B"  # Amber / Warning
-COLOR_EDGE_DANGER = "#EF4444"
+COLOR_EDGE_CONTAINS = "#8FA096"
+COLOR_EDGE_MANUFACTURED = "#2D6A8E"
+COLOR_EDGE_INDICATED = "#7B61B8"
+COLOR_EDGE_INTERACTION = "#C47A18"  # Warm amber warning
+COLOR_EDGE_DANGER = "#B93829"
+
 
 def create_base_network(height="650px", width="100%"):
     net = Network(height=height, width=width, bgcolor=COLOR_BACKGROUND, font_color=COLOR_TEXT, directed=True)
-    # Configure smooth physics
     net.set_options("""
     {
       "nodes": {
         "font": {
           "size": 14,
-          "face": "Inter, Roboto, sans-serif",
-          "color": "#F8FAFC"
+          "face": "Instrument Sans, ui-sans-serif, sans-serif",
+          "color": "#172621"
         },
-        "borderWidth": 2,
+        "borderWidth": 1.5,
         "shadow": {
           "enabled": true,
-          "color": "rgba(0,0,0,0.5)",
-          "size": 10,
-          "x": 3,
+          "color": "rgba(23, 38, 33, 0.12)",
+          "size": 8,
+          "x": 2,
           "y": 3
         }
       },
@@ -53,9 +52,10 @@ def create_base_network(height="650px", width="100%"):
         },
         "font": {
           "size": 11,
-          "color": "#94A3B8",
-          "strokeWidth": 2,
-          "strokeColor": "#0F172A"
+          "face": "Instrument Sans, ui-sans-serif, sans-serif",
+          "color": "#43564E",
+          "strokeWidth": 3,
+          "strokeColor": "#FCFBF7"
         }
       },
       "physics": {
@@ -81,23 +81,36 @@ def create_base_network(height="650px", width="100%"):
     """)
     return net
 
+
 def generate_network_html(net):
     html = net.generate_html()
-    # Inject styling to ensure the canvas looks great inside Streamlit
     custom_style = """
     <style>
-      body { margin: 0; padding: 0; background-color: #0F172A; font-family: sans-serif; overflow: hidden; }
-      #mynetwork { border: 1px solid #334155; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #FCFBF7;
+        font-family: "Instrument Sans", ui-sans-serif, sans-serif;
+        color: #172621;
+        overflow: hidden;
+      }
+      #mynetwork {
+        background-color: #FCFBF7;
+        border: 1px solid #CFD9CE;
+        border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(23, 38, 33, 0.06), 0 18px 36px -22px rgba(20, 122, 88, 0.22);
+      }
       div.vis-tooltip {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-        border: 1px solid #475569 !important;
-        border-radius: 8px !important;
+        background-color: #FCFBF7 !important;
+        color: #172621 !important;
+        border: 1px solid #CFD9CE !important;
+        border-radius: 10px !important;
         padding: 10px 14px !important;
-        font-family: Inter, sans-serif !important;
+        font-family: "Instrument Sans", ui-sans-serif, sans-serif !important;
         font-size: 13px !important;
+        line-height: 1.45 !important;
         max-width: 320px !important;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.5) !important;
+        box-shadow: 0 8px 24px -8px rgba(23, 38, 33, 0.18) !important;
       }
     </style>
     """
