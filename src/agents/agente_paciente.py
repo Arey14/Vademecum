@@ -121,10 +121,14 @@ AVISO_ETIQUETAS = (
 
 @cache
 def system_prompt() -> str:
-    """System prompt + ejemplos, sin los comentarios para el equipo. Igual para todos."""
-    partes = [(PROMPTS / n).read_text(encoding="utf-8") for n in ("paciente_system.md", "paciente_ejemplos.md")]
-    system, ejemplos = (_COMENTARIO.sub("", p).strip() for p in partes)
-    return f"{system}{AVISO_ETIQUETAS}\n\n{ejemplos}"
+    """System prompt + ejemplos + cierre, sin los comentarios para el equipo. Igual para todos.
+
+    El cierre (`paciente_cierre.md`, P-17) va al final a propósito: es lo que el modelo lee último.
+    """
+    nombres = ("paciente_system.md", "paciente_ejemplos.md", "paciente_cierre.md")
+    partes = [(PROMPTS / n).read_text(encoding="utf-8") for n in nombres]
+    system, ejemplos, cierre = (_COMENTARIO.sub("", p).strip() for p in partes)
+    return f"{system}{AVISO_ETIQUETAS}\n\n{ejemplos}\n\n{cierre}"
 
 
 def mensaje_del_paciente(texto: str) -> str:

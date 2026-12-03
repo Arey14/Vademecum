@@ -208,3 +208,23 @@ def test_abrir_trae_las_dos_herramientas(datos, lector):
     nombres = [t["function"]["name"] for t in sim.pedidos[0]["tools"]]
     assert nombres == ["consultar_prospecto", "verificar_medicamento_externo"]
     assert "verificar_medicamento_externo" in system_prompt()
+
+
+def test_prompt_pide_consultar_cada_medicamento_antes_de_nombrarlo():
+    p = system_prompt()  # P-16
+    assert "consultá esa sección del prospecto de cada uno antes de nombrarlo" in p
+    assert '<ejemplo id="E10"' in p
+
+
+def test_prompt_v26_ajustes_de_las_pruebas():
+    p = system_prompt()  # P-17
+    assert "nunca tú" in p and "no consultes el prospecto" in p
+    assert "135" in p and "5275-1135" in p  # riesgo de autolesión
+    assert "no le propongas horarios nuevos" in p
+    assert '<ejemplo id="E11"' in p
+
+
+def test_el_cierre_va_al_final_del_prompt():
+    p = system_prompt()  # P-17: lo último que lee el modelo
+    assert p.rstrip().endswith("</antes_de_responder>")
+    assert p.index("</ejemplos>") < p.index("<antes_de_responder>")

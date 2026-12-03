@@ -36,6 +36,8 @@ data/synthetic/
 *.docx
 *.pptx
 ~$*
-
 # Informes de evaluación (se regeneran con make eval)
 data/eval/
+logs/casos_*
+docs/prueba_groq.db
+logs/h1_*
